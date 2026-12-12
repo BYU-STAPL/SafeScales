@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:safe_scales/models/question.dart';
-import 'package:safe_scales/ui/screens/review_set/review_screen.dart';
+import 'package:safe_scales/ui/widgets/answer_feedback.dart';
 import 'package:safe_scales/ui/widgets/post_quiz_summary.dart';
+import 'package:safe_scales/ui/widgets/progress_bar.dart';
 import 'package:safe_scales/ui/widgets/question_widget.dart';
 
 void main() {
@@ -164,4 +165,70 @@ void main() {
       expect(find.text('Correct answer: Yes'), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'checkpoint-style question scrolls without overflow on a small screen',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 480);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final longQuestion = Question.singleAnswer(
+        id: 'long',
+        questionText: 'A long checkpoint question? ' * 6,
+        options: List.generate(5, (i) => 'Option $i ' * 8),
+        correctAnswerIndex: 0,
+        explanation: explanation,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Column(
+              children: [
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 30),
+                    child: QuestionWidget(
+                      question: longQuestion,
+                      selectedAnswers: const [0],
+                      onAnswerChanged: (_) {},
+                      showCorrectAnswer: true,
+                      showExplanation: true,
+                      isResponseLocked: true,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+
+      expect(tester.takeException(), isNull);
+      expect(find.byType(SingleChildScrollView), findsWidgets);
+    },
+  );
+
+  testWidgets('reading progress bar renders completed checkpoint marker', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ReadingProgressBar(
+            progress: 0.5,
+            currentSlideIndex: 1,
+            slideLength: 4,
+            checkpointIndices: const [1, 3],
+            completedCheckpoints: const {1},
+          ),
+        ),
+      ),
+    );
+
+    expect(find.byIcon(Icons.check), findsOneWidget);
+    expect(find.text('2 of 4 pages'), findsOneWidget);
+  });
 }

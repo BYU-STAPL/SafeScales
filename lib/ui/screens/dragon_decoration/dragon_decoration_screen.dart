@@ -4,8 +4,12 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
+import 'package:safe_scales/models/dragon_placement.dart';
 import 'package:safe_scales/providers/dragon_decoration_provider.dart';
 import 'package:safe_scales/ui/widgets/dragon_image_widget.dart';
+import 'package:safe_scales/ui/widgets/habitat_tutorial/habitat_tutorial_dialog.dart';
+import 'package:safe_scales/ui/widgets/habitat_tutorial/habitat_tutorial_spotlight.dart';
+import 'package:safe_scales/ui/widgets/habitat_tutorial/habitat_tutorial_steps.dart';
 import 'package:safe_scales/ui/widgets/sticker_collection_widget.dart';
 import 'package:safe_scales/models/sticker_item_model.dart';
 import 'package:safe_scales/services/activity_event_service.dart';
@@ -29,12 +33,20 @@ class DragonDressUpPage extends StatefulWidget {
 class _DragonDressUpPageState extends State<DragonDressUpPage>
     with WidgetsBindingObserver {
   String selectedPhase = '';
+  bool _dragonEditMode = false;
+  double _dragonGestureStartScale = 1.0;
   final GlobalKey _habitatKey = GlobalKey();
+  final GlobalKey _trayKey = GlobalKey();
+  final GlobalKey _practiceStickerKey = GlobalKey();
+  final GlobalKey _practiceLayerKey = GlobalKey();
   final ActivityEventService _activityEvents = ActivityEventService();
   final Stopwatch _gameStopwatch = Stopwatch();
   String? _userId;
   DateTime? _gameStartedAt;
   bool _isAppForeground = true;
+  int? _practiceStepIndex;
+  Rect? _practiceTargetRect;
+  String _practiceTooltip = '';
 
   @override
   void initState() {
@@ -218,331 +230,421 @@ class _DragonDressUpPageState extends State<DragonDressUpPage>
             dragonProvider.getDragonById(widget.dragonId)?.name ??
             'Unnamed Dragon';
 
-        return Scaffold(
-          appBar: AppBar(
-            title: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () => _showNameDialog(dragonProvider),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  Flexible(
-                    child: Text(
-                      dragonName,
-                      overflow: TextOverflow.ellipsis,
-                      maxLines: 1,
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.w700,
-                        height: 1.25,
-                        color: colorScheme.onSurface,
+        final practiceStickerId = _practiceTargetStickerId(
+          dragonDecorationProvider,
+        );
+
+        if (_practiceStepIndex != null) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted || _practiceStepIndex == null) return;
+            _refreshPracticeTarget(dragonDecorationProvider);
+          });
+        }
+
+        return Stack(
+          children: [
+            Scaffold(
+              appBar: AppBar(
+                title: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => _showNameDialog(dragonProvider),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          dragonName,
+                          overflow: TextOverflow.ellipsis,
+                          maxLines: 1,
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.titleLarge?.copyWith(
+                            fontWeight: FontWeight.w700,
+                            height: 1.25,
+                            color: colorScheme.onSurface,
+                          ),
+                        ),
                       ),
-                    ),
+                      const SizedBox(width: 6),
+                      Icon(
+                        Icons.edit_outlined,
+                        size: 20,
+                        color: colorScheme.primary,
+                      ),
+                    ],
                   ),
-                  const SizedBox(width: 6),
-                  Icon(
-                    Icons.edit_outlined,
-                    size: 20,
-                    color: colorScheme.primary,
+                ),
+                centerTitle: true,
+                backgroundColor: colorScheme.surface,
+                surfaceTintColor: Colors.transparent,
+                elevation: 0,
+                actions: [
+                  IconButton(
+                    tooltip: 'Help',
+                    onPressed:
+                        _practiceStepIndex == null
+                            ? () => _showTutorialDialog(
+                              decorationProvider: dragonDecorationProvider,
+                            )
+                            : null,
+                    icon: Icon(
+                      Icons.help_outline_rounded,
+                      size: 24,
+                      color: colorScheme.primary,
+                    ),
                   ),
                 ],
               ),
-            ),
-            centerTitle: true,
-            backgroundColor: colorScheme.surface,
-            surfaceTintColor: Colors.transparent,
-            elevation: 0,
-            actions: [
-              IconButton(
-                tooltip: 'Tips',
-                onPressed: _showHintsDialog,
-                icon: Icon(
-                  Icons.help_outline_rounded,
-                  size: 24,
-                  color: colorScheme.primary,
-                ),
-              ),
-            ],
-          ),
-          body: Column(
-            children: [
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [
-                      Color.lerp(
-                            colorScheme.primaryContainer,
-                            colorScheme.surface,
-                            theme.brightness == Brightness.light ? 0.45 : 0.35,
-                          ) ??
+              body: Column(
+                children: [
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          Color.lerp(
+                                colorScheme.primaryContainer,
+                                colorScheme.surface,
+                                theme.brightness == Brightness.light
+                                    ? 0.45
+                                    : 0.35,
+                              ) ??
+                              colorScheme.surface,
                           colorScheme.surface,
-                      colorScheme.surface,
-                    ],
-                  ),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: _decorationQuickAction(
-                          theme: theme,
-                          colorScheme: colorScheme,
-                          label: 'Clear',
-                          detail: 'Items',
-                          iconBuilder:
-                              (color) => Icon(
-                                Icons.cancel_outlined,
-                                size: 20,
-                                color: color,
-                              ),
-                          onTap: _clearAllStickers,
-                          active: true,
-                          destructive: true,
-                        ),
+                        ],
                       ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: _decorationQuickAction(
-                          theme: theme,
-                          colorScheme: colorScheme,
-                          label: 'Phase',
-                          detail: dragonProvider.getPhaseDisplayName(
-                            selectedPhase,
-                          ),
-                          iconBuilder:
-                              (color) => FaIcon(
-                                FontAwesomeIcons.dragon,
-                                size: 20,
-                                color: color,
-                              ),
-                          onTap: _showPhaseDialog,
-                          active: true,
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: _decorationQuickAction(
-                          theme: theme,
-                          colorScheme: colorScheme,
-                          label: 'Habitat',
-                          iconBuilder:
-                              (color) => Icon(
-                                Icons.cottage_outlined,
-                                size: 20,
-                                color: color,
-                              ),
-                          onTap: _showEnvironmentDialog,
-                          active:
-                              dragonDecorationProvider
-                                  .getCurrentEnvironment() !=
-                              null,
-                          detail:
-                              dragonDecorationProvider
-                                          .getCurrentEnvironment() !=
-                                      null
-                                  ? _getEnvironmentDisplayName(
-                                    dragonDecorationProvider,
-                                  )
-                                  : null,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-
-              // Dragon area with drop zone - wrapped in SizedBox for habitat-local coordinates
-              Expanded(
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    const framePadding = 9.0;
-                    final maxSceneWidth =
-                        (constraints.maxWidth - framePadding * 2)
-                            .clamp(0.0, constraints.maxWidth)
-                            .toDouble();
-                    final maxSceneHeight =
-                        (constraints.maxHeight - framePadding * 2)
-                            .clamp(0.0, constraints.maxHeight)
-                            .toDouble();
-                    final playAreaSize = (
-                      width:
-                          environmentSize.width
-                              .clamp(0.0, maxSceneWidth)
-                              .toDouble(),
-                      height: maxSceneHeight,
-                    );
-                    final sceneLimit =
-                        (playAreaSize.width < playAreaSize.height
-                            ? playAreaSize.width
-                            : playAreaSize.height) *
-                        0.82;
-                    final dragonImageSize =
-                        (dragonSize * 0.75).clamp(0.0, sceneLimit).toDouble();
-                    return Center(
-                      child: Container(
-                        width: playAreaSize.width + framePadding * 2,
-                        height: playAreaSize.height + framePadding * 2,
-                        padding: const EdgeInsets.all(framePadding),
-                        decoration: BoxDecoration(
-                          color: colorScheme.surface,
-                          borderRadius: BorderRadius.circular(30),
-                          border: Border.all(
-                            color: colorScheme.outlineVariant.withValues(
-                              alpha: 0.65,
-                            ),
-                          ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: colorScheme.shadow.withValues(alpha: 0.12),
-                              blurRadius: 20,
-                              offset: const Offset(0, 8),
-                            ),
-                          ],
-                        ),
-                        child: ClipRRect(
-                          key: _habitatKey,
-                          borderRadius: BorderRadius.circular(21),
-                          child: Stack(
-                            alignment: Alignment.center,
-                            clipBehavior: Clip.hardEdge,
-                            children: [
-                              // Tap outside items to deselect; fill always so it works with or without habitat art
-                              Positioned.fill(
-                                child: GestureDetector(
-                                  behavior: HitTestBehavior.opaque,
-                                  onTap:
-                                      () => dragonDecorationProvider
-                                          .selectSticker(null),
-                                  child: Container(
-                                    decoration: BoxDecoration(
-                                      color: colorScheme.primaryContainer
-                                          .withValues(alpha: 0.22),
-                                      image:
-                                          dragonDecorationProvider
-                                                      .getCurrentEnvironment() !=
-                                                  null
-                                              ? DecorationImage(
-                                                image: NetworkImage(
-                                                  dragonDecorationProvider
-                                                      .getCurrentEnvironment()!
-                                                      .imageUrl,
-                                                ),
-                                                fit: BoxFit.cover,
-                                              )
-                                              : null,
-                                    ),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 14, 20, 18),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: _decorationQuickAction(
+                              theme: theme,
+                              colorScheme: colorScheme,
+                              label: 'Clear',
+                              detail: 'Items',
+                              iconBuilder:
+                                  (color) => Icon(
+                                    Icons.cancel_outlined,
+                                    size: 20,
+                                    color: color,
                                   ),
+                              onTap: _clearAllStickers,
+                              active: true,
+                              destructive: true,
+                            ),
+                          ),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: _decorationQuickAction(
+                              theme: theme,
+                              colorScheme: colorScheme,
+                              label: 'Phase',
+                              detail: dragonProvider.getPhaseDisplayName(
+                                selectedPhase,
+                              ),
+                              iconBuilder:
+                                  (color) => FaIcon(
+                                    FontAwesomeIcons.dragon,
+                                    size: 20,
+                                    color: color,
+                                  ),
+                              onTap: _showPhaseDialog,
+                              active: true,
+                            ),
+                          ),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: _decorationQuickAction(
+                              theme: theme,
+                              colorScheme: colorScheme,
+                              label: 'Habitat',
+                              iconBuilder:
+                                  (color) => Icon(
+                                    Icons.cottage_outlined,
+                                    size: 20,
+                                    color: color,
+                                  ),
+                              onTap: _showEnvironmentDialog,
+                              active:
+                                  dragonDecorationProvider
+                                      .getCurrentEnvironment() !=
+                                  null,
+                              detail:
+                                  dragonDecorationProvider
+                                              .getCurrentEnvironment() !=
+                                          null
+                                      ? _getEnvironmentDisplayName(
+                                        dragonDecorationProvider,
+                                      )
+                                      : null,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+
+                  // Dragon area with drop zone - wrapped in SizedBox for habitat-local coordinates
+                  Expanded(
+                    child: LayoutBuilder(
+                      builder: (context, constraints) {
+                        const framePadding = 9.0;
+                        final maxSceneWidth =
+                            (constraints.maxWidth - framePadding * 2)
+                                .clamp(0.0, constraints.maxWidth)
+                                .toDouble();
+                        final maxSceneHeight =
+                            (constraints.maxHeight - framePadding * 2)
+                                .clamp(0.0, constraints.maxHeight)
+                                .toDouble();
+                        final playAreaSize = (
+                          width:
+                              environmentSize.width
+                                  .clamp(0.0, maxSceneWidth)
+                                  .toDouble(),
+                          height: maxSceneHeight,
+                        );
+                        final sceneLimit =
+                            (playAreaSize.width < playAreaSize.height
+                                ? playAreaSize.width
+                                : playAreaSize.height) *
+                            0.82;
+                        final dragonImageSize =
+                                (dragonSize * 0.75)
+                                .clamp(0.0, sceneLimit)
+                                .toDouble();
+                        final habitatSize = Size(
+                          playAreaSize.width,
+                          playAreaSize.height,
+                        );
+                        final dragonPlacement = (dragonDecorationProvider
+                                    .dragonPlacement ??
+                                DragonPlacement.defaultPlacement)
+                            .clamped(
+                              baseSize: dragonImageSize,
+                              habitatSize: habitatSize,
+                            );
+                        final dragonDrawSize =
+                            dragonImageSize * dragonPlacement.scale;
+                        final dragonRect = Rect.fromCenter(
+                          center: Offset(
+                            dragonPlacement.x * habitatSize.width,
+                            dragonPlacement.y * habitatSize.height,
+                          ),
+                          width: dragonDrawSize,
+                          height: dragonDrawSize,
+                        );
+                        return Center(
+                          child: Container(
+                            width: playAreaSize.width + framePadding * 2,
+                            height: playAreaSize.height + framePadding * 2,
+                            padding: const EdgeInsets.all(framePadding),
+                            decoration: BoxDecoration(
+                              color: colorScheme.surface,
+                              borderRadius: BorderRadius.circular(30),
+                              border: Border.all(
+                                color: colorScheme.outlineVariant.withValues(
+                                  alpha: 0.65,
                                 ),
                               ),
-
-                              // Stickers behind the dragon
-                              ...dragonDecorationProvider.placedStickers
-                                  .where((sticker) => sticker.isBehindDragon)
-                                  .map((sticker) {
-                                    final isSelected =
-                                        dragonDecorationProvider
-                                            .selectedStickerId ==
-                                        sticker.id;
-
-                                    return _buildSticker(
-                                      sticker,
-                                      isSelected,
-                                      playAreaSize,
-                                      dragonDecorationProvider,
-                                    );
-                                  }),
-
-                              // Drop zone for dragon
-                              // Wrapped in IgnorePointer when not dragging to allow stickers behind to receive touches
-                              DragTarget<Map<String, dynamic>>(
-                                hitTestBehavior: HitTestBehavior.translucent,
-                                builder: (
-                                  context,
-                                  candidateData,
-                                  rejectedData,
-                                ) {
-                                  return IgnorePointer(
-                                    ignoring: candidateData.isEmpty,
-                                    child: Container(
-                                      width: playAreaSize.width,
-                                      height: playAreaSize.height,
-                                      decoration: BoxDecoration(
-                                        color:
-                                            candidateData.isNotEmpty
-                                                ? colorScheme.primary
-                                                    .withValues(alpha: 0.1)
-                                                : Colors.transparent,
-                                        borderRadius: BorderRadius.circular(20),
-                                        border: Border.all(
-                                          color:
-                                              candidateData.isNotEmpty
-                                                  ? colorScheme.primary
-                                                  : colorScheme.primary
-                                                      .withValues(alpha: 0.2),
-                                          width:
-                                              candidateData.isNotEmpty ? 3 : 2,
+                              boxShadow: [
+                                BoxShadow(
+                                  color: colorScheme.shadow.withValues(
+                                    alpha: 0.12,
+                                  ),
+                                  blurRadius: 20,
+                                  offset: const Offset(0, 8),
+                                ),
+                              ],
+                            ),
+                            child: ClipRRect(
+                              key: _habitatKey,
+                              borderRadius: BorderRadius.circular(21),
+                              child: Stack(
+                                alignment: Alignment.center,
+                                clipBehavior: Clip.hardEdge,
+                                children: [
+                                  // Tap outside items to deselect; fill always so it works with or without habitat art
+                                  Positioned.fill(
+                                    child: GestureDetector(
+                                      behavior: HitTestBehavior.opaque,
+                                      onTap:
+                                          () => dragonDecorationProvider
+                                              .selectSticker(null),
+                                      child: Container(
+                                        decoration: BoxDecoration(
+                                          color: colorScheme.primaryContainer
+                                              .withValues(alpha: 0.22),
+                                          image:
+                                              dragonDecorationProvider
+                                                          .getCurrentEnvironment() !=
+                                                      null
+                                                  ? DecorationImage(
+                                                    image: NetworkImage(
+                                                      dragonDecorationProvider
+                                                          .getCurrentEnvironment()!
+                                                          .imageUrl,
+                                                    ),
+                                                    fit: BoxFit.cover,
+                                                  )
+                                                  : null,
                                         ),
                                       ),
                                     ),
-                                  );
-                                },
-                                onAcceptWithDetails: (details) {
-                                  _handleStickerDrop(
-                                    details,
-                                    dragonImageSize / 0.75,
-                                    playAreaSize,
-                                    dragonDecorationProvider,
-                                  );
-                                },
+                                  ),
+
+                                  // Stickers behind the dragon
+                                  ...dragonDecorationProvider.placedStickers
+                                      .where(
+                                        (sticker) => sticker.isBehindDragon,
+                                      )
+                                      .map((sticker) {
+                                        final isSelected =
+                                            dragonDecorationProvider
+                                                .selectedStickerId ==
+                                            sticker.id;
+                                        final isPracticeTarget =
+                                            sticker.id == practiceStickerId;
+
+                                        return _buildSticker(
+                                          sticker,
+                                          isSelected,
+                                          playAreaSize,
+                                          dragonDecorationProvider,
+                                          isPracticeTarget: isPracticeTarget,
+                                        );
+                                      }),
+
+                                  // Drop zone for dragon
+                                  // Wrapped in IgnorePointer when not dragging to allow stickers behind to receive touches
+                                  DragTarget<Map<String, dynamic>>(
+                                    hitTestBehavior:
+                                        HitTestBehavior.translucent,
+                                    builder: (
+                                      context,
+                                      candidateData,
+                                      rejectedData,
+                                    ) {
+                                      return IgnorePointer(
+                                        ignoring: candidateData.isEmpty,
+                                        child: Container(
+                                          width: playAreaSize.width,
+                                          height: playAreaSize.height,
+                                          decoration: BoxDecoration(
+                                            color:
+                                                candidateData.isNotEmpty
+                                                    ? colorScheme.primary
+                                                        .withValues(alpha: 0.1)
+                                                    : Colors.transparent,
+                                            borderRadius: BorderRadius.circular(
+                                              20,
+                                            ),
+                                            border: Border.all(
+                                              color:
+                                                  candidateData.isNotEmpty
+                                                      ? colorScheme.primary
+                                                      : colorScheme.primary
+                                                          .withValues(
+                                                            alpha: 0.2,
+                                                          ),
+                                              width:
+                                                  candidateData.isNotEmpty
+                                                      ? 3
+                                                      : 2,
+                                            ),
+                                          ),
+                                        ),
+                                      );
+                                    },
+                                    onAcceptWithDetails: (details) {
+                                      _handleStickerDrop(
+                                        details,
+                                        dragonImageSize / 0.75,
+                                        playAreaSize,
+                                        dragonDecorationProvider,
+                                      );
+                                    },
+                                  ),
+
+                                  // Dragon Image - wrapped in IgnorePointer so stickers behind can be interacted with
+                                  Positioned(
+                                    left: dragonRect.left,
+                                    top: dragonRect.top,
+                                    width: dragonRect.width,
+                                    height: dragonRect.height,
+                                    child: IgnorePointer(
+                                      child: DragonImageWidget(
+                                        dragonId: widget.dragonId,
+                                        size: dragonDrawSize,
+                                        phase: selectedPhase,
+                                      ),
+                                    ),
+                                  ),
+
+                                  // Stickers in front of the dragon
+                                  ...dragonDecorationProvider.placedStickers
+                                      .where(
+                                        (sticker) => !sticker.isBehindDragon,
+                                      )
+                                      .map((sticker) {
+                                        final isSelected =
+                                            dragonDecorationProvider
+                                                .selectedStickerId ==
+                                            sticker.id;
+                                        final isPracticeTarget =
+                                            sticker.id == practiceStickerId;
+
+                                        return _buildSticker(
+                                          sticker,
+                                          isSelected,
+                                          playAreaSize,
+                                          dragonDecorationProvider,
+                                          isPracticeTarget: isPracticeTarget,
+                                        );
+                                      }),
+
+                                  // Dragon move/resize mode. The overlay sits
+                                  // above all items so item gestures never
+                                  // compete with dragging the dragon.
+                                  ..._buildDragonEditLayer(
+                                    theme: theme,
+                                    provider: dragonDecorationProvider,
+                                    dragonRect: dragonRect,
+                                    dragonImageSize: dragonImageSize,
+                                    currentScale: dragonPlacement.scale,
+                                    habitatSize: habitatSize,
+                                  ),
+                                ],
                               ),
-
-                              // Dragon Image - wrapped in IgnorePointer so stickers behind can be interacted with
-                              IgnorePointer(
-                                child: DragonImageWidget(
-                                  dragonId: widget.dragonId,
-                                  size: dragonImageSize,
-                                  phase: selectedPhase,
-                                ),
-                              ),
-
-                              // Stickers in front of the dragon
-                              ...dragonDecorationProvider.placedStickers
-                                  .where((sticker) => !sticker.isBehindDragon)
-                                  .map((sticker) {
-                                    final isSelected =
-                                        dragonDecorationProvider
-                                            .selectedStickerId ==
-                                        sticker.id;
-
-                                    return _buildSticker(
-                                      sticker,
-                                      isSelected,
-                                      playAreaSize,
-                                      dragonDecorationProvider,
-                                    );
-                                  }),
-                            ],
+                            ),
                           ),
-                        ),
-                      ),
-                    );
-                  },
-                ),
-              ),
+                        );
+                      },
+                    ),
+                  ),
 
-              // Accessory picker
-              StickerCollectionWidget(
-                isLoadingAccessories:
-                    dragonDecorationProvider.isLoadingAccessories,
-                userAccessories: dragonDecorationProvider.userItems,
+                  // Accessory picker
+                  StickerCollectionWidget(
+                    key: _trayKey,
+                    isLoadingAccessories:
+                        dragonDecorationProvider.isLoadingAccessories,
+                    userAccessories: dragonDecorationProvider.userItems,
+                  ),
+                ],
               ),
-            ],
-          ),
-          backgroundColor: colorScheme.surface,
+              backgroundColor: colorScheme.surface,
+            ),
+            if (_practiceStepIndex != null)
+              HabitatTutorialSpotlight(
+                targetRect: _practiceTargetRect,
+                tooltip: _practiceTooltip,
+                onSkip: () => _endPractice(reopenTutorial: true),
+                onDone: () => _endPractice(reopenTutorial: true),
+              ),
+          ],
         );
       },
     );
@@ -575,40 +677,21 @@ class _DragonDressUpPageState extends State<DragonDressUpPage>
     bool destructive = false,
   }) {
     final isLight = theme.brightness == Brightness.light;
+    // Shared surface fill for every control; status uses border/foreground only.
+    final fillColor =
+        isLight ? colorScheme.surfaceBright : colorScheme.surfaceContainerHigh;
     final Color borderColor;
-    final Color fillColor;
     final Color foreground;
 
     if (destructive) {
-      borderColor =
-          isLight
-              ? colorScheme.error.withValues(alpha: 0.35)
-              : colorScheme.error.withValues(alpha: 0.45);
-      fillColor =
-          isLight
-              ? colorScheme.errorContainer.withValues(alpha: 0.7)
-              : colorScheme.errorContainer.withValues(alpha: 0.45);
-      foreground =
-          isLight ? colorScheme.onErrorContainer : colorScheme.error;
+      borderColor = colorScheme.error.withValues(alpha: isLight ? 0.55 : 0.65);
+      foreground = colorScheme.error;
     } else {
       borderColor =
           active
-              ? (isLight
-                  ? colorScheme.primary.withValues(alpha: 0.48)
-                  : colorScheme.primary.withValues(alpha: 0.32))
-              : colorScheme.outline.withValues(alpha: 0.28);
-      fillColor =
-          active
-              ? (isLight
-                  ? colorScheme.primary.withValues(alpha: 0.1)
-                  : colorScheme.primaryContainer.withValues(alpha: 0.55))
-              : (isLight
-                  ? colorScheme.surface.withValues(alpha: 0.92)
-                  : colorScheme.surfaceContainerHigh);
-      foreground =
-          active
-              ? (isLight ? colorScheme.primary : colorScheme.onPrimaryContainer)
-              : colorScheme.onSurfaceVariant;
+              ? colorScheme.primary.withValues(alpha: isLight ? 0.55 : 0.45)
+              : colorScheme.outline.withValues(alpha: 0.32);
+      foreground = active ? colorScheme.primary : colorScheme.onSurfaceVariant;
     }
 
     final showEditIcon = !destructive && detail != null && detail.isNotEmpty;
@@ -617,23 +700,23 @@ class _DragonDressUpPageState extends State<DragonDressUpPage>
       color: Colors.transparent,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(16),
         child: Ink(
           decoration: BoxDecoration(
             color: fillColor,
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(16),
             border: Border.all(color: borderColor, width: 1.5),
           ),
           child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 68),
+            constraints: const BoxConstraints(minHeight: 80),
             child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 6),
+              padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 10),
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   iconBuilder(foreground),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: 6),
                   Text(
                     label,
                     maxLines: 1,
@@ -645,7 +728,7 @@ class _DragonDressUpPageState extends State<DragonDressUpPage>
                     ),
                   ),
                   if (detail != null && detail.isNotEmpty) ...[
-                    const SizedBox(height: 2),
+                    const SizedBox(height: 4),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       mainAxisSize: MainAxisSize.min,
@@ -699,7 +782,12 @@ class _DragonDressUpPageState extends State<DragonDressUpPage>
     }
 
     final allPhases = dragon.phaseOrder;
-    if (allPhases.isEmpty) {
+    // Display only unlocked phases; locked phases are hidden.
+    final visiblePhases =
+        allPhases
+            .where((phase) => dragonProvider.hasPhase(widget.dragonId, phase))
+            .toList();
+    if (visiblePhases.isEmpty) {
       return;
     }
 
@@ -749,16 +837,11 @@ class _DragonDressUpPageState extends State<DragonDressUpPage>
                       const cellSpacing = 12.0;
 
                       Widget buildPhaseCell(int i) {
-                        if (i >= allPhases.length) {
+                        if (i >= visiblePhases.length) {
                           return const SizedBox.shrink();
                         }
-                        final phase = allPhases[i];
-                        final isUnlocked = dragonProvider.hasPhase(
-                          widget.dragonId,
-                          phase,
-                        );
+                        final phase = visiblePhases[i];
                         final isSelected = phase == selectedPhase;
-                        final isLocked = !isUnlocked;
                         final imageUrl = dragon.getImageForPhase(phase);
                         const fallback = 'assets/images/other/QuestionMark.png';
                         Widget imageWidget = Image.asset(
@@ -793,8 +876,6 @@ class _DragonDressUpPageState extends State<DragonDressUpPage>
                             color:
                                 isSelected
                                     ? colorScheme.primaryContainer
-                                    : isLocked
-                                    ? unselectedBg.withValues(alpha: 0.5)
                                     : unselectedBg,
                             borderRadius: BorderRadius.circular(16),
                             border: Border.all(
@@ -808,41 +889,30 @@ class _DragonDressUpPageState extends State<DragonDressUpPage>
                           child: Material(
                             color: Colors.transparent,
                             child: InkWell(
-                              onTap:
-                                  isLocked ? null : () => Navigator.pop(ctx, i),
+                              onTap: () => Navigator.pop(ctx, i),
                               borderRadius: BorderRadius.circular(16),
                               child: Semantics(
                                 label: dragonProvider.getPhaseDisplayName(
                                   phase,
                                 ),
-                                child: Opacity(
-                                  opacity: isLocked ? 0.6 : 1.0,
-                                  child: Stack(
-                                    alignment: Alignment.center,
-                                    children: [
-                                      Padding(
-                                        padding: const EdgeInsets.all(12),
-                                        child: imageWidget,
+                                child: Stack(
+                                  alignment: Alignment.center,
+                                  children: [
+                                    Padding(
+                                      padding: const EdgeInsets.all(12),
+                                      child: imageWidget,
+                                    ),
+                                    if (isSelected)
+                                      Positioned(
+                                        top: 6,
+                                        right: 6,
+                                        child: Icon(
+                                          Icons.check_circle,
+                                          color: colorScheme.primary,
+                                          size: 24,
+                                        ),
                                       ),
-                                      if (isLocked)
-                                        Icon(
-                                          Icons.lock,
-                                          color: colorScheme.onSurfaceVariant
-                                              .withValues(alpha: 0.5),
-                                          size: 28,
-                                        ),
-                                      if (isSelected && !isLocked)
-                                        Positioned(
-                                          top: 6,
-                                          right: 6,
-                                          child: Icon(
-                                            Icons.check_circle,
-                                            color: colorScheme.primary,
-                                            size: 24,
-                                          ),
-                                        ),
-                                    ],
-                                  ),
+                                  ],
                                 ),
                               ),
                             ),
@@ -850,45 +920,34 @@ class _DragonDressUpPageState extends State<DragonDressUpPage>
                         );
                       }
 
+                      Widget phaseSlot(int i) {
+                        return Expanded(
+                          child: AspectRatio(
+                            aspectRatio: 1,
+                            child: buildPhaseCell(i),
+                          ),
+                        );
+                      }
+
+                      final rows = <Widget>[];
+                      for (var i = 0; i < visiblePhases.length; i += 2) {
+                        if (rows.isNotEmpty) {
+                          rows.add(const SizedBox(height: cellSpacing));
+                        }
+                        rows.add(
+                          Row(
+                            children: [
+                              phaseSlot(i),
+                              const SizedBox(width: cellSpacing),
+                              phaseSlot(i + 1),
+                            ],
+                          ),
+                        );
+                      }
+
                       return Column(
                         mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Row(
-                            children: [
-                              Expanded(
-                                child: AspectRatio(
-                                  aspectRatio: 1,
-                                  child: buildPhaseCell(0),
-                                ),
-                              ),
-                              const SizedBox(width: cellSpacing),
-                              Expanded(
-                                child: AspectRatio(
-                                  aspectRatio: 1,
-                                  child: buildPhaseCell(1),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: cellSpacing),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: AspectRatio(
-                                  aspectRatio: 1,
-                                  child: buildPhaseCell(2),
-                                ),
-                              ),
-                              const SizedBox(width: cellSpacing),
-                              Expanded(
-                                child: AspectRatio(
-                                  aspectRatio: 1,
-                                  child: buildPhaseCell(3),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
+                        children: rows,
                       );
                     },
                   ),
@@ -898,16 +957,13 @@ class _DragonDressUpPageState extends State<DragonDressUpPage>
           ),
     );
 
-    if (choice != null && choice < allPhases.length) {
-      final selectedPhaseValue = allPhases[choice];
-      // Only allow selection if the phase is unlocked
-      if (dragonProvider.hasPhase(widget.dragonId, selectedPhaseValue)) {
-        setState(() => selectedPhase = selectedPhaseValue);
-        await dragonProvider.updateUserPreferredPhase(
-          widget.dragonId,
-          selectedPhaseValue,
-        );
-      }
+    if (choice != null && choice < visiblePhases.length) {
+      final selectedPhaseValue = visiblePhases[choice];
+      setState(() => selectedPhase = selectedPhaseValue);
+      await dragonProvider.updateUserPreferredPhase(
+        widget.dragonId,
+        selectedPhaseValue,
+      );
     }
   }
 
@@ -1146,8 +1202,9 @@ class _DragonDressUpPageState extends State<DragonDressUpPage>
     StickerItem sticker,
     bool isSelected,
     ({double width, double height}) environmentSize,
-    DragonDecorationProvider provider,
-  ) {
+    DragonDecorationProvider provider, {
+    bool isPracticeTarget = false,
+  }) {
     ThemeData theme = Theme.of(context);
     final containerSize = Size(environmentSize.width, environmentSize.height);
 
@@ -1155,12 +1212,14 @@ class _DragonDressUpPageState extends State<DragonDressUpPage>
       left: sticker.position.dx,
       top: sticker.position.dy,
       child: GestureDetector(
+        key: isPracticeTarget ? _practiceStickerKey : null,
         onTap: () {
           // Only select the sticker, don't toggle
           provider.selectSticker(sticker.id);
         },
         onLongPress: () => _removeSticker(sticker.id, provider),
         child: Stack(
+          clipBehavior: Clip.none,
           children: [
             GestureDetector(
               onPanUpdate: (details) {
@@ -1249,6 +1308,7 @@ class _DragonDressUpPageState extends State<DragonDressUpPage>
                 left: -8,
                 top: -8,
                 child: GestureDetector(
+                  key: isPracticeTarget ? _practiceLayerKey : null,
                   onTap: () {
                     provider.toggleStickerLayer(sticker.id);
                     _recordDecorationEvent('dragon_decoration_layer_changed', {
@@ -1280,6 +1340,157 @@ class _DragonDressUpPageState extends State<DragonDressUpPage>
     );
   }
 
+  List<Widget> _buildDragonEditLayer({
+    required ThemeData theme,
+    required DragonDecorationProvider provider,
+    required Rect dragonRect,
+    required double dragonImageSize,
+    required double currentScale,
+    required Size habitatSize,
+  }) {
+    final colorScheme = theme.colorScheme;
+
+    if (!_dragonEditMode) {
+      return [
+        Positioned(
+          top: 8,
+          right: 8,
+          child: FilledButton.tonalIcon(
+            style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
+            onPressed: () {
+              provider.selectSticker(null);
+              setState(() => _dragonEditMode = true);
+            },
+            icon: const Icon(Icons.open_with, size: 20),
+            label: const Text('Move dragon'),
+          ),
+        ),
+      ];
+    }
+
+    final maxScale = DragonPlacement.maxScaleFor(
+      baseSize: dragonImageSize,
+      habitatSize: habitatSize,
+    );
+    final sliderValue = currentScale.clamp(DragonPlacement.minScale, maxScale);
+    final hasCustomPlacement = provider.dragonPlacement != null;
+
+    void applyGesture({Offset delta = Offset.zero, double? scale}) {
+      final base = (provider.dragonPlacement ?? DragonPlacement.defaultPlacement)
+          .clamped(baseSize: dragonImageSize, habitatSize: habitatSize);
+      final next = base
+          .copyWith(
+            x: base.x + DragonPlacement.normalizeDelta(delta, habitatSize).dx,
+            y: base.y + DragonPlacement.normalizeDelta(delta, habitatSize).dy,
+            scale: scale ?? base.scale,
+          )
+          .clamped(baseSize: dragonImageSize, habitatSize: habitatSize);
+      provider.updateDragonPlacement(next);
+    }
+
+    return [
+      // Absorbs touches so items underneath are not selected or dragged.
+      Positioned.fill(
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () {},
+          child: const SizedBox.expand(),
+        ),
+      ),
+      Positioned(
+        left: dragonRect.left,
+        top: dragonRect.top,
+        width: dragonRect.width,
+        height: dragonRect.height,
+        child: Semantics(
+          label: 'Dragon. Drag to move, pinch or use the size slider to resize.',
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onScaleStart: (_) => _dragonGestureStartScale = currentScale,
+            onScaleUpdate: (details) {
+              applyGesture(
+                delta: details.focalPointDelta,
+                scale:
+                    details.pointerCount > 1
+                        ? _dragonGestureStartScale * details.scale
+                        : null,
+              );
+            },
+            onScaleEnd: (_) => _persistDragonPlacement(provider),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: colorScheme.primary, width: 2),
+              ),
+            ),
+          ),
+        ),
+      ),
+      Positioned(
+        left: 8,
+        right: 8,
+        bottom: 8,
+        child: Material(
+          color: colorScheme.surface.withValues(alpha: 0.94),
+          elevation: 2,
+          borderRadius: BorderRadius.circular(16),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 4, 8, 4),
+            child: Row(
+              children: [
+                Icon(Icons.photo_size_select_large, color: colorScheme.primary),
+                Expanded(
+                  child: Slider(
+                    label: 'Dragon size',
+                    value: sliderValue.toDouble(),
+                    min: DragonPlacement.minScale,
+                    max: maxScale > DragonPlacement.minScale
+                        ? maxScale
+                        : DragonPlacement.minScale + 0.01,
+                    semanticFormatterCallback:
+                        (v) => 'Dragon size ${(v * 100).round()} percent',
+                    onChanged: (v) => applyGesture(scale: v),
+                    onChangeEnd: (_) => _persistDragonPlacement(provider),
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Reset dragon position and size',
+                  onPressed:
+                      hasCustomPlacement
+                          ? () => unawaited(
+                            provider.resetDragonPlacement().then((_) {
+                              _recordDecorationEvent(
+                                'dragon_placement_reset',
+                                const {},
+                              );
+                            }),
+                          )
+                          : null,
+                  icon: const Icon(Icons.restart_alt),
+                ),
+                FilledButton(
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(0, 48),
+                  ),
+                  onPressed: () => setState(() => _dragonEditMode = false),
+                  child: const Text('Done'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ];
+  }
+
+  Future<void> _persistDragonPlacement(DragonDecorationProvider provider) async {
+    final placement = provider.dragonPlacement;
+    _recordDecorationEvent('dragon_placement_changed', {
+      if (placement != null) ...placement.toJson(),
+    });
+    await provider.persistDragonPlacement();
+  }
+
   void _removeSticker(String id, DragonDecorationProvider provider) {
     provider.removeSticker(id);
   }
@@ -1306,111 +1517,139 @@ class _DragonDressUpPageState extends State<DragonDressUpPage>
     provider.clearAllStickers();
   }
 
-  void _showHintsDialog() {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-    final maxDialogHeight = MediaQuery.sizeOf(context).height * 0.85;
-
-    showDialog<void>(
-      context: context,
-      builder:
-          (context) => Dialog(
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(24),
-            ),
-            backgroundColor: colorScheme.surface,
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                maxWidth: 400,
-                maxHeight: maxDialogHeight,
-              ),
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(24, 24, 24, 28),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Icon(
-                          Icons.lightbulb_outline,
-                          color: colorScheme.primary,
-                          size: 28,
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Text(
-                            'Tips',
-                            style: theme.textTheme.titleLarge?.copyWith(
-                              fontWeight: FontWeight.bold,
-                              color: colorScheme.onSurface,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
-                    _buildHintBullet(
-                      'Tap an item to select it, then move and resize it.',
-                    ),
-                    _buildHintBullet(
-                      'Tap an empty area of the habitat to deselect.',
-                    ),
-                    _buildHintBullet(
-                      'Use the arrow button to change layers (in front or behind your dragon).',
-                    ),
-                    _buildHintBullet(
-                      'Long press an item on the habitat to remove it.',
-                    ),
-                    _buildHintBullet(
-                      'Tap and hold an item in the tray, then drag it onto your dragon.',
-                    ),
-                    const SizedBox(height: 8),
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: TextButton(
-                        style: TextButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 12,
-                          ),
-                        ),
-                        onPressed: () => Navigator.pop(context),
-                        child: Text('Got it!'),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-    );
+  String? _practiceTargetStickerId(DragonDecorationProvider provider) {
+    final selectedId = provider.selectedStickerId;
+    if (selectedId != null &&
+        provider.placedStickers.any((s) => s.id == selectedId)) {
+      return selectedId;
+    }
+    if (provider.placedStickers.isEmpty) return null;
+    return provider.placedStickers.first.id;
   }
 
-  Widget _buildHintBullet(String text) {
-    final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            '• ',
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: theme.colorScheme.primary,
-            ),
-          ),
-          Expanded(
-            child: Text(
-              text,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.onSurface,
-              ),
-            ),
-          ),
-        ],
-      ),
+  Rect? _globalRectForKey(GlobalKey key) {
+    final ctx = key.currentContext;
+    if (ctx == null) return null;
+    final box = ctx.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize) return null;
+    final topLeft = box.localToGlobal(Offset.zero);
+    return topLeft & box.size;
+  }
+
+  Future<void> _showTutorialDialog({
+    int initialStepIndex = 0,
+    DragonDecorationProvider? decorationProvider,
+  }) async {
+    final result = await showHabitatTutorialDialog(
+      context,
+      initialStepIndex: initialStepIndex,
     );
+    if (!mounted || result == null) return;
+
+    final provider =
+        decorationProvider ??
+        Provider.of<DragonDecorationProvider>(context, listen: false);
+    await _startPractice(result.stepIndex, provider);
+  }
+
+  Future<void> _startPractice(
+    int stepIndex,
+    DragonDecorationProvider provider,
+  ) async {
+    final step = habitatTutorialSteps[stepIndex];
+
+    // Layer tip needs a selected sticker so the arrow control is visible.
+    if (step.spotlightTarget == HabitatTutorialSpotlightTarget.layerButton) {
+      final targetId = _practiceTargetStickerId(provider);
+      if (targetId != null) {
+        provider.selectSticker(targetId);
+      }
+    }
+
+    setState(() {
+      _practiceStepIndex = stepIndex;
+      _practiceTargetRect = null;
+      _practiceTooltip = step.tooltip;
+    });
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _practiceStepIndex != stepIndex) return;
+      _refreshPracticeTarget(provider);
+    });
+  }
+
+  void _refreshPracticeTarget(DragonDecorationProvider provider) {
+    final stepIndex = _practiceStepIndex;
+    if (stepIndex == null) return;
+    final step = habitatTutorialSteps[stepIndex];
+
+    GlobalKey key;
+    var usingFallback = false;
+    final needsSticker =
+        step.spotlightTarget == HabitatTutorialSpotlightTarget.sticker ||
+        step.spotlightTarget == HabitatTutorialSpotlightTarget.layerButton;
+
+    switch (step.spotlightTarget) {
+      case HabitatTutorialSpotlightTarget.habitat:
+        key = _habitatKey;
+        break;
+      case HabitatTutorialSpotlightTarget.tray:
+        key = _trayKey;
+        break;
+      case HabitatTutorialSpotlightTarget.sticker:
+        if (provider.placedStickers.isEmpty) {
+          key = _trayKey;
+          usingFallback = true;
+        } else {
+          key = _practiceStickerKey;
+        }
+        break;
+      case HabitatTutorialSpotlightTarget.layerButton:
+        if (provider.placedStickers.isEmpty) {
+          key = _trayKey;
+          usingFallback = true;
+        } else {
+          key = _practiceLayerKey;
+        }
+        break;
+    }
+
+    var resolvedRect = _globalRectForKey(key);
+    if (resolvedRect == null &&
+        step.spotlightTarget == HabitatTutorialSpotlightTarget.layerButton &&
+        provider.placedStickers.isNotEmpty) {
+      resolvedRect = _globalRectForKey(_practiceStickerKey);
+      usingFallback = resolvedRect == null;
+    }
+    resolvedRect ??=
+        _globalRectForKey(_trayKey) ?? _globalRectForKey(_habitatKey);
+
+    final showFallback =
+        usingFallback || (needsSticker && provider.placedStickers.isEmpty);
+    final nextTooltip = showFallback ? step.fallbackTooltip : step.tooltip;
+
+    if (_practiceTargetRect == resolvedRect &&
+        _practiceTooltip == nextTooltip) {
+      return;
+    }
+
+    setState(() {
+      _practiceTargetRect = resolvedRect;
+      _practiceTooltip = nextTooltip;
+    });
+  }
+
+  Future<void> _endPractice({required bool reopenTutorial}) async {
+    final stepIndex = _practiceStepIndex ?? 0;
+    setState(() {
+      _practiceStepIndex = null;
+      _practiceTargetRect = null;
+      _practiceTooltip = '';
+    });
+    if (!reopenTutorial || !mounted) return;
+    await Future<void>.delayed(const Duration(milliseconds: 16));
+    if (!mounted) return;
+    await _showTutorialDialog(initialStepIndex: stepIndex);
   }
 
   void _handleStickerDrop(

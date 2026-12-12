@@ -30,17 +30,7 @@ class _PostQuizSummaryState extends State<PostQuizSummary> {
     QuestionSet questionSet = widget.questionSet;
 
     final question = questionSet.questions[questionIndex];
-    final userAnswer = userAnswers[questionIndex];
-
-    if (userAnswer.length != question.correctAnswerIndices.length) return false;
-
-    final sortedUser = List<int>.from(userAnswer)..sort();
-    final sortedCorrect = List<int>.from(question.correctAnswerIndices)..sort();
-
-    for (int i = 0; i < sortedUser.length; i++) {
-      if (sortedUser[i] != sortedCorrect[i]) return false;
-    }
-    return true;
+    return question.isCorrect(userAnswers[questionIndex]);
   }
 
   List<int> getCorrectQuestions() {
@@ -70,7 +60,7 @@ class _PostQuizSummaryState extends State<PostQuizSummary> {
     if (userAnswer.isEmpty) {
       return 'Not answered';
     } else {
-      return userAnswer.map((index) => question.options[index]).join(', ');
+      return question.optionsText(userAnswer);
     }
   }
 
@@ -140,9 +130,7 @@ class _PostQuizSummaryState extends State<PostQuizSummary> {
                       ),
                     ),
                     TextSpan(
-                      text: question.correctAnswerIndices
-                          .map((index) => question.options[index])
-                          .join(', '),
+                      text: question.correctAnswerLabel,
                       style: theme.textTheme.bodyMedium?.copyWith(
                         fontSize: 16 * AppTheme.fontSizeScale,
                         color: theme.colorScheme.green,

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:safe_scales/extensions/string_extensions.dart';
+import 'package:safe_scales/ui/widgets/dragon_image_widget.dart';
 
 class LessonCard extends StatelessWidget {
   const LessonCard({
@@ -100,14 +101,13 @@ class LessonCard extends StatelessWidget {
                         progress: actualProgress / 100,
                       ),
                     ),
-                  // Icon in circle
+                  // Dragon egg / current phase image for this module
                   shouldBeUnlocked && moduleId != 'settings'
                       ? Positioned(
-                          top: 35,
-                          child: Icon(
-                            Icons.school_outlined,
-                            size: 56,
-                            color: theme.colorScheme.secondary,
+                          top: 28,
+                          child: DragonImageWidget(
+                            moduleId: moduleId,
+                            size: 64,
                           ),
                         )
                       : Positioned(

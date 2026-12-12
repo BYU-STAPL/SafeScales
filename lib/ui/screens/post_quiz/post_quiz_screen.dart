@@ -13,10 +13,13 @@ import 'package:safe_scales/services/user_state_service.dart';
 
 import '../../../providers/course_provider.dart';
 import '../../../services/activity_event_service.dart';
+import '../../../themes/app_theme.dart';
+import '../../widgets/leave_activity_dialog.dart';
 import '../../widgets/progress_bar.dart';
 import '../../widgets/question_widget.dart';
 import '../../widgets/tts_progress_bar.dart';
 import '../../widgets/voice_button.dart';
+import '../../../services/question_speech.dart';
 import '../../../services/tts_service.dart';
 
 class PostQuizScreen extends StatefulWidget {
@@ -30,7 +33,7 @@ class PostQuizScreen extends StatefulWidget {
   final QuestionSet questionSet;
 
   @override
-  _PostQuizScreenState createState() => _PostQuizScreenState();
+  State<PostQuizScreen> createState() => _PostQuizScreenState();
 }
 
 class _PostQuizScreenState extends State<PostQuizScreen>
@@ -52,7 +55,6 @@ class _PostQuizScreenState extends State<PostQuizScreen>
   late DateTime _quizStartTime;
   late DateTime _quizEndTime;
 
-  late bool _isForward;
   bool _isFirstLoad = true;
 
   @override
@@ -88,21 +90,7 @@ class _PostQuizScreenState extends State<PostQuizScreen>
   }
 
   String _buildQuestionTextForTTS(int questionIndex) {
-    final question = widget.questionSet.questions[questionIndex];
-    final buffer = StringBuffer();
-
-    buffer.write('Question: ${question.questionText}');
-    if (question.text != null && question.text!.isNotEmpty) {
-      buffer.write('. ${question.text}');
-    }
-    buffer.write('. Options: ');
-
-    for (int i = 0; i < question.options.length; i++) {
-      final letter = String.fromCharCode(65 + i); // A, B, C, D...
-      buffer.write('$letter) ${question.options[i]}. ');
-    }
-
-    return buffer.toString();
+    return buildQuestionSpeechText(widget.questionSet.questions[questionIndex]);
   }
 
   void _startPostQuiz() {
@@ -176,6 +164,7 @@ class _PostQuizScreenState extends State<PostQuizScreen>
     try {
       final user = _userState.currentUser;
       if (user != null) {
+        if (!mounted) return;
         await Provider.of<CourseProvider>(
           context,
           listen: false,
@@ -189,10 +178,10 @@ class _PostQuizScreenState extends State<PostQuizScreen>
           endTime: _quizEndTime,
         );
       } else {
-        print('No user logged in, skipping post-quiz progress save');
+        debugPrint('No user logged in, skipping post-quiz progress save');
       }
     } catch (e) {
-      print('❌ Error saving post-quiz progress: $e');
+      debugPrint('Error saving post-quiz progress: $e');
       // Continue to show results even if saving fails
     }
 
@@ -221,17 +210,7 @@ class _PostQuizScreenState extends State<PostQuizScreen>
 
   bool _isAnswerCorrect(int questionIndex) {
     final question = widget.questionSet.questions[questionIndex];
-    final userAnswer = userAnswers[questionIndex];
-
-    if (userAnswer.length != question.correctAnswerIndices.length) return false;
-
-    final sortedUser = List<int>.from(userAnswer)..sort();
-    final sortedCorrect = List<int>.from(question.correctAnswerIndices)..sort();
-
-    for (int i = 0; i < sortedUser.length; i++) {
-      if (sortedUser[i] != sortedCorrect[i]) return false;
-    }
-    return true;
+    return question.isCorrect(userAnswers[questionIndex]);
   }
 
   List<Map<String, dynamic>> _buildQuestionResults() {
@@ -272,10 +251,7 @@ class _PostQuizScreenState extends State<PostQuizScreen>
     if (currentQuestionIndex < widget.questionSet.questions.length - 1) {
       _recordQuestionVisit();
       setState(() {
-        _isForward = true;
         _isFirstLoad = false;
-      });
-      setState(() {
         currentQuestionIndex++;
       });
     } else {
@@ -288,11 +264,7 @@ class _PostQuizScreenState extends State<PostQuizScreen>
     if (currentQuestionIndex > 0) {
       _recordQuestionVisit();
       setState(() {
-        _isForward = false;
         _isFirstLoad = false;
-      });
-
-      setState(() {
         currentQuestionIndex--;
       });
     }
@@ -413,10 +385,7 @@ class _PostQuizScreenState extends State<PostQuizScreen>
     if (index >= 0 && index < widget.questionSet.questions.length) {
       _recordQuestionVisit();
       setState(() {
-        _isForward = index > currentQuestionIndex;
         _isFirstLoad = false;
-      });
-      setState(() {
         currentQuestionIndex = index;
         _showTableOfContents = false;
       });
@@ -527,6 +496,18 @@ class _PostQuizScreenState extends State<PostQuizScreen>
     );
   }
 
+  Future<void> _handleLeavePop(bool didPop) async {
+    if (didPop) return;
+
+    final shouldLeave = await showLeaveActivityDialog(
+      context,
+      title: 'Leave quiz?',
+    );
+    if (shouldLeave && mounted) {
+      Navigator.pop(context, false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     ThemeData theme = Theme.of(context);
@@ -553,12 +534,13 @@ class _PostQuizScreenState extends State<PostQuizScreen>
               : null,
     );
 
+    final Widget body;
     if (!isStarted) {
       final int totalQuestions = widget.questionSet.questions.length;
       final int neededToPass =
           ((widget.questionSet.passingScore / 100) * totalQuestions).ceil();
 
-      return Scaffold(
+      body = Scaffold(
         appBar: appBar,
         body: SafeArea(
           child: Column(
@@ -710,10 +692,11 @@ class _PostQuizScreenState extends State<PostQuizScreen>
                     ),
                     child: Text(
                       'Start'.toUpperCase(),
-                      style: TextStyle(
-                        fontSize: theme.textTheme.bodyMedium?.fontSize,
-                        color: theme.colorScheme.onPrimary,
-                      ),
+                      style: AppTheme.buttonLabelTextStyle(theme.colorScheme)
+                          .copyWith(
+                            fontSize: theme.textTheme.bodyMedium?.fontSize,
+                            fontWeight: FontWeight.w600,
+                          ),
                     ),
                   ),
                 ),
@@ -722,45 +705,53 @@ class _PostQuizScreenState extends State<PostQuizScreen>
           ),
         ),
       );
+    } else {
+      final progress =
+          (currentQuestionIndex + 1) / widget.questionSet.questions.length;
+
+      body = Scaffold(
+        appBar: appBar,
+        body: Column(
+          children: [
+            // Progress bar
+            ProgressBar(
+              progress: progress,
+              currentSlideIndex: currentQuestionIndex,
+              slideLength: widget.questionSet.questions.length,
+              slideName: 'question',
+            ),
+
+            // Main Content
+            Expanded(
+              child:
+                  _showTableOfContents
+                      ? _buildTableOfContents()
+                      : _isFirstLoad
+                      ? _buildQuestionContent()
+                      : _buildQuestionContent(),
+            ),
+
+            // TTS progress bar (hidden when stopped)
+            TtsProgressBar(
+              ttsService: _ttsService,
+              cleanText: TtsService.cleanTextForProgress(
+                _buildQuestionTextForTTS(currentQuestionIndex),
+              ),
+            ),
+
+            // Navigation
+            _buildNavigationBar(),
+          ],
+        ),
+      );
     }
 
-    final progress =
-        (currentQuestionIndex + 1) / widget.questionSet.questions.length;
-
-    return Scaffold(
-      appBar: appBar,
-      body: Column(
-        children: [
-          // Progress bar
-          ProgressBar(
-            progress: progress,
-            currentSlideIndex: currentQuestionIndex,
-            slideLength: widget.questionSet.questions.length,
-            slideName: 'question',
-          ),
-
-          // Main Content
-          Expanded(
-            child:
-                _showTableOfContents
-                    ? _buildTableOfContents()
-                    : _isFirstLoad
-                    ? _buildQuestionContent()
-                    : _buildQuestionContent(),
-          ),
-
-          // TTS progress bar (hidden when stopped)
-          TtsProgressBar(
-            ttsService: _ttsService,
-            cleanText: TtsService.cleanTextForProgress(
-              _buildQuestionTextForTTS(currentQuestionIndex),
-            ),
-          ),
-
-          // Navigation
-          _buildNavigationBar(),
-        ],
-      ),
+    return PopScope(
+      canPop: !isStarted || _isFinishing,
+      onPopInvokedWithResult: (bool didPop, dynamic result) {
+        _handleLeavePop(didPop);
+      },
+      child: body,
     );
   }
 }

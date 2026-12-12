@@ -13,30 +13,31 @@ class _WelcomeScreensState extends State<WelcomeScreens> {
   final PageController _pageController = PageController();
   int _currentIndex = 0;
 
+  // Darker Material shades so white CTA labels meet contrast on each page color.
   final List<WelcomeScreenData> _screens = [
     WelcomeScreenData(
       title: "Welcome to SafeScales",
       description: "Build strong social media literacy through focused lessons, guided practice, and clear feedback.",
       icon: Icons.school_outlined,
-      color: Colors.blue,
+      color: const Color(0xff1565C0), // blue.shade800
     ),
     WelcomeScreenData(
       title: "Structured Learning",
       description: "Work through lessons in sequence and practice with targeted review sets for each topic.",
       icon: Icons.menu_book_outlined,
-      color: Colors.green,
+      color: const Color(0xff2E7D32), // green.shade800
     ),
     WelcomeScreenData(
       title: "Track Your Progress",
       description: "See your completion status and identify areas that need more practice.",
       icon: Icons.trending_up_outlined,
-      color: Colors.orange,
+      color: const Color(0xffEF6C00), // orange.shade800
     ),
     WelcomeScreenData(
       title: "Ready to Start?",
       description: "Start your first lesson and begin building confidence through questions and answers.",
       icon: Icons.rocket_launch_outlined,
-      color: Colors.purple,
+      color: const Color(0xff6A1B9A), // purple.shade800
     ),
   ];
 
@@ -158,15 +159,15 @@ class _WelcomeScreensState extends State<WelcomeScreens> {
                             foregroundColor: Colors.white,
                             padding: const EdgeInsets.symmetric(vertical: 16),
                             elevation: 2,
+                            textStyle: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
                           child: Text(
                             _currentIndex == _screens.length - 1
                                 ? 'Get Started!'
                                 : 'Next',
-                            style: const TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w600,
-                            ),
                           ),
                         ),
                       ),
@@ -206,9 +207,9 @@ class WelcomeScreen extends StatelessWidget {
             height: 120,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: data.color.withOpacity(0.1),
+              color: data.color.withValues(alpha: 0.1),
               border: Border.all(
-                color: data.color.withOpacity(0.3),
+                color: data.color.withValues(alpha: 0.3),
                 width: 2,
               ),
             ),
@@ -269,10 +270,10 @@ class WelcomeScreen extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
       decoration: BoxDecoration(
-        color: color.withOpacity(0.1),
+        color: color.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
-          color: color.withOpacity(0.3),
+          color: color.withValues(alpha: 0.3),
           width: 1,
         ),
       ),
@@ -285,7 +286,7 @@ class WelcomeScreen extends StatelessWidget {
             label,
             style: TextStyle(
               fontSize: 10,
-              color: color.withOpacity(0.8),
+              color: color.withValues(alpha: 0.8),
               fontWeight: FontWeight.w500,
             ),
           ),

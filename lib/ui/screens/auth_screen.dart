@@ -79,8 +79,9 @@ class _AuthScreenState extends State<AuthScreen> {
         final theme = Theme.of(context);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: const Text(
+            content: Text(
               'Account created successfully! Please log in.',
+              style: TextStyle(color: theme.colorScheme.onSecondaryContainer),
             ),
             backgroundColor: theme.colorScheme.secondaryContainer,
           ),
@@ -96,7 +97,10 @@ class _AuthScreenState extends State<AuthScreen> {
       final theme = Theme.of(context);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(message),
+          content: Text(
+            message,
+            style: TextStyle(color: theme.colorScheme.onErrorContainer),
+          ),
           backgroundColor: theme.colorScheme.errorContainer,
         ),
       );
@@ -130,8 +134,9 @@ class _AuthScreenState extends State<AuthScreen> {
       final theme = Theme.of(context);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: const Text(
+          content: Text(
             'Check your email for a link to set a new password.',
+            style: TextStyle(color: theme.colorScheme.onSecondaryContainer),
           ),
           backgroundColor: theme.colorScheme.secondaryContainer,
         ),

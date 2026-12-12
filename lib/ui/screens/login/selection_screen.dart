@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:safe_scales/themes/app_theme.dart';
-import 'package:safe_scales/ui/screens/auth_screen.dart';
 import 'package:safe_scales/ui/screens/login/class_code_screen.dart';
 import 'package:safe_scales/ui/screens/app_initialization_screen.dart';
 import 'package:safe_scales/ui/screens/set_password_screen.dart';
@@ -105,6 +104,7 @@ class _SelectionScreenState extends State<SelectionScreen> {
               padding: const EdgeInsets.all(24.0),
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(
                     'Welcome to SafeScales',
@@ -114,7 +114,7 @@ class _SelectionScreenState extends State<SelectionScreen> {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    'Choose your learning path',
+                    'Join your class to get started',
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: theme.colorScheme.onPrimary,
                     ),
@@ -122,14 +122,16 @@ class _SelectionScreenState extends State<SelectionScreen> {
                   const SizedBox(height: 48),
                   _buildOptionCard(
                     context,
-                    title: 'Independent Learning',
+                    title: 'Sign In',
                     description:
-                        'Learn at your own pace with personalized content',
-                    icon: Icons.school,
+                        'Already have an account? Sign in with your username',
+                    icon: Icons.login,
                     onTap: () {
                       Navigator.of(context).push(
                         MaterialPageRoute(
-                          builder: (context) => const AuthScreen(),
+                          builder: (context) => const ClassCodeScreen(
+                            mode: ClassAuthMode.signin,
+                          ),
                         ),
                       );
                     },
@@ -137,14 +139,16 @@ class _SelectionScreenState extends State<SelectionScreen> {
                   const SizedBox(height: 24),
                   _buildOptionCard(
                     context,
-                    title: 'Join a Class',
+                    title: 'Create Account',
                     description:
-                        'Connect with your class and follow structured learning',
-                    icon: Icons.groups,
+                        'New here? Pick a username and join your class',
+                    icon: Icons.person_add_alt_1,
                     onTap: () {
                       Navigator.of(context).push(
                         MaterialPageRoute(
-                          builder: (context) => const ClassCodeScreen(),
+                          builder: (context) => const ClassCodeScreen(
+                            mode: ClassAuthMode.create,
+                          ),
                         ),
                       );
                     },
@@ -173,7 +177,7 @@ class _SelectionScreenState extends State<SelectionScreen> {
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(16),
-        child: Container(
+        child: Padding(
           padding: const EdgeInsets.all(24),
           child: Column(
             children: [
@@ -188,10 +192,14 @@ class _SelectionScreenState extends State<SelectionScreen> {
                 style: theme.textTheme.headlineSmall,
               ),
               const SizedBox(height: 8),
-              Text(
-                description,
-                textAlign: TextAlign.center,
-                style: theme.textTheme.labelMedium,
+              SizedBox(
+                height: 40,
+                child: Text(
+                  description,
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.labelMedium,
+                  maxLines: 2,
+                ),
               ),
             ],
           ),

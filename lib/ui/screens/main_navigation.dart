@@ -192,7 +192,10 @@ class _MainNavigationState extends State<MainNavigation>
         final theme = Theme.of(context);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Error logging out: $e'),
+            content: Text(
+              'Error logging out: $e',
+              style: TextStyle(color: theme.colorScheme.onErrorContainer),
+            ),
             backgroundColor: theme.colorScheme.errorContainer,
             behavior: SnackBarBehavior.floating,
           ),
@@ -218,7 +221,7 @@ class _MainNavigationState extends State<MainNavigation>
         ),
         actions: [
           IconButton(
-            icon: Icon(Icons.menu_rounded), // 👈 your custom icon
+            icon: Icon(Icons.menu_rounded),
             onPressed: () {
               _scaffoldKey.currentState?.openEndDrawer();
             },

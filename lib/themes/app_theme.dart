@@ -29,7 +29,11 @@ class AppColors {
 
   // Light mode main colors
   static const Color blue = Color(0xff2E83E8);
+  /// Accent / border green (not for filled buttons — too light for white labels).
   static const Color green = Color(0xff0DB563);
+  /// Filled success CTA green — WCAG AA with [onGreenFill].
+  static const Color greenFill = Color(0xff047857);
+  static const Color onGreenFill = Color(0xffffffff);
   static const Color orange = Color(0xffF59E0B);
   static const Color red = Color(0xffD22626);
 
@@ -203,14 +207,15 @@ ColorScheme _createColorScheme({
 final ColorScheme lightColorScheme = ColorScheme(
   brightness: Brightness.light,
   primary: AppColors.blue,
-  secondary: AppColors.green,
-  tertiary: AppColors.orange,
+  // Use greenFill so secondary filled buttons meet contrast with white labels.
+  secondary: AppColors.greenFill,
+  tertiary: AppColors.thickOrange,
   error: AppColors.red,
 
-  onPrimary: AppColors.offWhite,
-  onSecondary: AppColors.offWhite,
-  onTertiary: AppColors.offWhite,
-  onError: AppColors.offWhite,
+  onPrimary: Colors.white,
+  onSecondary: AppColors.onGreenFill,
+  onTertiary: Colors.white,
+  onError: Colors.white,
 
   primaryContainer: AppColors.paleBlue,
   secondaryContainer: AppColors.paleGreen,
@@ -324,8 +329,8 @@ final ColorScheme darkColorScheme = ColorScheme(
 final ColorScheme lightForestGreenScheme = _createColorScheme(
   brightness: Brightness.light,
   primary: const Color(0xff059669), // Emerald green
-  secondary: const Color(0xff10B981), // Green
-  tertiary: const Color(0xffF59E0B), // Amber accent
+  secondary: const Color(0xff047857), // Darker green for filled contrast
+  tertiary: const Color(0xffD97706), // Amber accent (thick)
   error: const Color(0xffDC2626),
   onPrimary: Colors.white,
   onSecondary: Colors.white,
@@ -424,12 +429,12 @@ final ColorScheme darkForestGreenScheme = _createColorScheme(
 final ColorScheme lightSunsetOrangeScheme = _createColorScheme(
   brightness: Brightness.light,
   primary: const Color(0xffEA580C), // Orange
-  secondary: const Color(0xffF97316), // Bright orange
-  tertiary: const Color(0xffEAB308), // Yellow
+  secondary: const Color(0xffC2410C), // Darker orange for filled contrast
+  tertiary: const Color(0xffCA8A04), // Gold (dark enough for white labels)
   error: const Color(0xffDC2626),
   onPrimary: Colors.white,
   onSecondary: Colors.white,
-  onTertiary: Colors.black87,
+  onTertiary: Colors.white,
   onError: Colors.white,
   primaryContainer: const Color(0xffFED7AA), // Pale orange
   secondaryContainer: const Color(0xffFED7AA), // Light orange
@@ -524,8 +529,8 @@ final ColorScheme darkSunsetOrangeScheme = _createColorScheme(
 final ColorScheme lightOceanTealScheme = _createColorScheme(
   brightness: Brightness.light,
   primary: const Color(0xff0891B2), // Cyan
-  secondary: const Color(0xff06B6D4), // Bright cyan
-  tertiary: const Color(0xff0EA5E9), // Sky blue
+  secondary: const Color(0xff0E7490), // Darker cyan for filled contrast
+  tertiary: const Color(0xff0284C7), // Sky blue (darker for contrast)
   error: const Color(0xffDC2626),
   onPrimary: Colors.white,
   onSecondary: Colors.white,
@@ -932,6 +937,14 @@ extension CustomColorScheme on ColorScheme {
   Color get red => AppColors.red;
   Color get paleRed => AppColors.paleRed;
   Color get orange => AppColors.orange;
+
+  /// High-contrast success fill for CTAs (e.g. PLAY WITH DRAGON).
+  Color get success =>
+      brightness == Brightness.dark ? AppColors.dmGreen : AppColors.greenFill;
+
+  /// Foreground paired with [success].
+  Color get onSuccess =>
+      brightness == Brightness.dark ? AppColors.darkGreen : AppColors.onGreenFill;
 }
 
 /* Full App Theme */
@@ -1029,7 +1042,9 @@ class AppTheme {
   }
 
   /// Button label metrics without a baked-in color so [ButtonStyle.foregroundColor] wins.
-  static TextStyle _buttonLabelTextStyle(ColorScheme colorScheme) {
+  /// Prefer this over [TextTheme.labelLarge]/[TextTheme.labelMedium] on filled buttons —
+  /// those bake in [ColorScheme.onSurfaceVariant] and wash out on primary/success fills.
+  static TextStyle buttonLabelTextStyle(ColorScheme colorScheme) {
     final TextStyle base = getTextTheme(colorScheme).labelMedium!;
     return TextStyle(
       fontFamily: base.fontFamily,
@@ -1076,7 +1091,7 @@ class AppTheme {
       // Button themes — omit textStyle color so foregroundColor controls label contrast
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
-          textStyle: _buttonLabelTextStyle(colorScheme),
+          textStyle: buttonLabelTextStyle(colorScheme),
           backgroundColor: colorScheme.primary,
           foregroundColor: colorScheme.onPrimary,
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
@@ -1086,9 +1101,20 @@ class AppTheme {
           shadowColor: colorScheme.shadow,
         ),
       ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          textStyle: buttonLabelTextStyle(colorScheme),
+          backgroundColor: colorScheme.primary,
+          foregroundColor: colorScheme.onPrimary,
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+        ),
+      ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          textStyle: _buttonLabelTextStyle(colorScheme),
+          textStyle: buttonLabelTextStyle(colorScheme),
           foregroundColor: colorScheme.primary,
           side: BorderSide(color: colorScheme.primary, width: 1.5),
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
@@ -1099,7 +1125,7 @@ class AppTheme {
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
-          textStyle: _buttonLabelTextStyle(colorScheme),
+          textStyle: buttonLabelTextStyle(colorScheme),
           foregroundColor: colorScheme.primary,
         ),
       ),
@@ -1151,6 +1177,16 @@ class AppTheme {
         type: BottomNavigationBarType.fixed,
         elevation: 8,
       ),
+
+      // Snack bars default to inverseSurface; pair content with onInverseSurface.
+      // Call sites that override backgroundColor must also set matching text color
+      // (e.g. onSecondaryContainer on secondaryContainer).
+      snackBarTheme: SnackBarThemeData(
+        backgroundColor: colorScheme.inverseSurface,
+        contentTextStyle: TextStyle(color: colorScheme.onInverseSurface),
+        actionTextColor: colorScheme.inversePrimary,
+        behavior: SnackBarBehavior.floating,
+      ),
     );
   }
 
@@ -1189,7 +1225,7 @@ class AppTheme {
       // Button themes — omit textStyle color so foregroundColor controls label contrast
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
-          textStyle: _buttonLabelTextStyle(colorScheme),
+          textStyle: buttonLabelTextStyle(colorScheme),
           backgroundColor: colorScheme.primary,
           foregroundColor: colorScheme.onPrimary,
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
@@ -1199,9 +1235,20 @@ class AppTheme {
           shadowColor: colorScheme.shadow,
         ),
       ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          textStyle: buttonLabelTextStyle(colorScheme),
+          backgroundColor: colorScheme.primary,
+          foregroundColor: colorScheme.onPrimary,
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+        ),
+      ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          textStyle: _buttonLabelTextStyle(colorScheme),
+          textStyle: buttonLabelTextStyle(colorScheme),
           foregroundColor: colorScheme.primary,
           side: BorderSide(color: colorScheme.primary, width: 1.5),
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
@@ -1212,7 +1259,7 @@ class AppTheme {
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
-          textStyle: _buttonLabelTextStyle(colorScheme),
+          textStyle: buttonLabelTextStyle(colorScheme),
           foregroundColor: colorScheme.primary,
         ),
       ),
@@ -1262,6 +1309,16 @@ class AppTheme {
         unselectedItemColor: colorScheme.onSurfaceVariant,
         type: BottomNavigationBarType.fixed,
         elevation: 8,
+      ),
+
+      // Snack bars default to inverseSurface; pair content with onInverseSurface.
+      // Call sites that override backgroundColor must also set matching text color
+      // (e.g. onSecondaryContainer on secondaryContainer).
+      snackBarTheme: SnackBarThemeData(
+        backgroundColor: colorScheme.inverseSurface,
+        contentTextStyle: TextStyle(color: colorScheme.onInverseSurface),
+        actionTextColor: colorScheme.inversePrimary,
+        behavior: SnackBarBehavior.floating,
       ),
     );
   }

@@ -5,8 +5,15 @@ import 'package:safe_scales/ui/screens/app_initialization_screen.dart';
 import 'package:safe_scales/services/user_state_service.dart';
 import 'package:safe_scales/utils/supabase_errors.dart';
 
+enum ClassAuthMode { create, signin }
+
 class ClassCodeScreen extends StatefulWidget {
-  const ClassCodeScreen({super.key});
+  final ClassAuthMode mode;
+
+  const ClassCodeScreen({
+    super.key,
+    this.mode = ClassAuthMode.create,
+  });
 
   @override
   State<ClassCodeScreen> createState() => _ClassCodeScreenState();
@@ -18,6 +25,8 @@ class _ClassCodeScreenState extends State<ClassCodeScreen> {
   final _usernameController = TextEditingController();
   final _userState = UserStateService();
   bool isLoading = false;
+
+  bool get _isCreate => widget.mode == ClassAuthMode.create;
 
   @override
   void dispose() {
@@ -45,6 +54,7 @@ class _ClassCodeScreenState extends State<ClassCodeScreen> {
         body: {
           'classCode': cleanClassCode,
           'username': username,
+          'mode': _isCreate ? 'create' : 'signin',
         },
       );
 
@@ -89,12 +99,16 @@ class _ClassCodeScreenState extends State<ClassCodeScreen> {
 
       final theme = Theme.of(context);
       final welcomeBack = data['welcome_back'] == true;
+      final successMessage = _isCreate
+          ? 'Account created! Successfully joined class.'
+          : (welcomeBack
+              ? 'Welcome back! Signed in successfully.'
+              : 'Successfully joined class!');
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            welcomeBack
-                ? 'Welcome back! Signed in successfully.'
-                : 'Successfully joined class!',
+            successMessage,
+            style: TextStyle(color: theme.colorScheme.onSecondaryContainer),
           ),
           backgroundColor: theme.colorScheme.secondaryContainer,
         ),
@@ -111,7 +125,13 @@ class _ClassCodeScreenState extends State<ClassCodeScreen> {
         final theme = Theme.of(context);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(getErrorMessage(e, 'Class code sign-in failed')),
+            content: Text(
+              getErrorMessage(
+                e,
+                _isCreate ? 'Could not create account' : 'Could not sign in',
+              ),
+              style: TextStyle(color: theme.colorScheme.onErrorContainer),
+            ),
             backgroundColor: theme.colorScheme.errorContainer,
           ),
         );
@@ -128,6 +148,11 @@ class _ClassCodeScreenState extends State<ClassCodeScreen> {
   @override
   Widget build(BuildContext context) {
     ThemeData theme = Theme.of(context);
+    final title = _isCreate ? 'Create Account' : 'Sign In';
+    final subtitle = _isCreate
+        ? 'Choose a username that is not already in use'
+        : 'Use the username you created before';
+    final buttonLabel = _isCreate ? 'Create & Join Class' : 'Sign In';
 
     return Scaffold(
       body: Container(
@@ -174,8 +199,14 @@ class _ClassCodeScreenState extends State<ClassCodeScreen> {
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Text(
-                              'Join a Class',
+                              title,
                               style: theme.textTheme.headlineMedium,
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              subtitle,
+                              textAlign: TextAlign.center,
+                              style: theme.textTheme.labelMedium,
                             ),
                             const SizedBox(height: 25),
                             TextFormField(
@@ -235,7 +266,7 @@ class _ClassCodeScreenState extends State<ClassCodeScreen> {
                                           color: theme.colorScheme.onPrimary,
                                         )
                                         : Text(
-                                          'Join Class',
+                                          buttonLabel,
                                           style: TextStyle(
                                             fontSize:
                                                 16 * AppTheme.fontSizeScale,
@@ -243,6 +274,30 @@ class _ClassCodeScreenState extends State<ClassCodeScreen> {
                                                 theme.colorScheme.onPrimary,
                                           ),
                                         ),
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            TextButton(
+                              onPressed: isLoading
+                                  ? null
+                                  : () {
+                                      Navigator.of(context).pushReplacement(
+                                        MaterialPageRoute(
+                                          builder: (context) => ClassCodeScreen(
+                                            mode: _isCreate
+                                                ? ClassAuthMode.signin
+                                                : ClassAuthMode.create,
+                                          ),
+                                        ),
+                                      );
+                                    },
+                              child: Text(
+                                _isCreate
+                                    ? 'Already have an account? Sign In'
+                                    : 'Need an account? Create one',
+                                style: TextStyle(
+                                  fontSize: 14 * AppTheme.fontSizeScale,
+                                ),
                               ),
                             ),
                           ],

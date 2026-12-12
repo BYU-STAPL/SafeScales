@@ -92,10 +92,10 @@ class _PostQuizActionsScreenState extends State<PostQuizActionsScreen> {
             borderRadius: BorderRadius.circular(10),
           ),
         ),
+        // Color-free label style so ButtonStyle.foregroundColor wins.
         child: Text(
           label.toUpperCase(),
-          style: theme.textTheme.labelLarge?.copyWith(
-            color: fg,
+          style: AppTheme.buttonLabelTextStyle(theme.colorScheme).copyWith(
             letterSpacing: 1,
             fontWeight: FontWeight.w600,
           ),
@@ -125,8 +125,7 @@ class _PostQuizActionsScreenState extends State<PostQuizActionsScreen> {
         ),
         child: Text(
           label.toUpperCase(),
-          style: theme.textTheme.labelLarge?.copyWith(
-            color: fg,
+          style: AppTheme.buttonLabelTextStyle(theme.colorScheme).copyWith(
             letterSpacing: 1,
             fontWeight: FontWeight.w600,
           ),
@@ -161,8 +160,8 @@ class _PostQuizActionsScreenState extends State<PostQuizActionsScreen> {
           theme: theme,
           label: 'Play with Dragon',
           onPressed: () => widget.handleAction(QuizAction.playWithDragon),
-          backgroundColor: AppColors.green,
-          foregroundColor: Colors.white,
+          backgroundColor: theme.colorScheme.success,
+          foregroundColor: theme.colorScheme.onSuccess,
         ),
         const SizedBox(height: 28),
         _buildDividerWithOr(theme),

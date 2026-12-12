@@ -31,6 +31,21 @@ class PreQuizResultScreen extends StatefulWidget {
 
 class _PreQuizResultScreenState extends State<PreQuizResultScreen> {
   final TextEditingController _nameController = TextEditingController();
+  bool _isNavigating = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // Pre-quiz completion has just been saved; persist the newly unlocked
+    // baby stage so the dragon is consistent everywhere, not only here.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      Provider.of<DragonProvider>(
+        context,
+        listen: false,
+      ).updateDragonPhases(widget.moduleId);
+    });
+  }
 
   @override
   void dispose() {
@@ -92,8 +107,17 @@ class _PreQuizResultScreenState extends State<PreQuizResultScreen> {
   }
 
   Future<void> _goToLesson() async {
+    // Sync guard only — avoid setState before pop (can race with dispose).
+    if (_isNavigating || !mounted) return;
+    _isNavigating = true;
+
     final dragonProvider = Provider.of<DragonProvider>(context, listen: false);
-    if (!await _saveDragonName(dragonProvider) || !mounted) return;
+    if (!await _saveDragonName(dragonProvider) || !mounted) {
+      _isNavigating = false;
+      return;
+    }
+
+    // Parent PreQuizScreen replaces itself with LessonScreen when this is true.
     Navigator.pop(context, true);
   }
 
@@ -189,18 +213,12 @@ class _PreQuizResultScreenState extends State<PreQuizResultScreen> {
           ),
         ),
         const SizedBox(height: 20),
-        Consumer<DragonProvider>(
-          builder: (context, dragonProvider, child) {
-            final dragon = dragonProvider.getDragonByModuleId(widget.moduleId);
-            return DragonImageWidget(
-              moduleId: widget.moduleId,
-              phase:
-                  dragon == null
-                      ? null
-                      : dragonProvider.getUserPreferredPhase(dragon.id),
-              size: 200,
-            );
-          },
+        // Pre-quiz completion unlocks the baby stage (stage1).
+        // Do not use preferred/highest phase — that can show egg or later stages.
+        DragonImageWidget(
+          moduleId: widget.moduleId,
+          phase: 'stage1',
+          size: 200,
         ),
         const SizedBox(height: 20),
         _buildNameCard(theme),
@@ -219,15 +237,14 @@ class _PreQuizResultScreenState extends State<PreQuizResultScreen> {
           child: ElevatedButton(
             onPressed: _playWithDragon,
             style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.green,
-              foregroundColor: Colors.white,
+              backgroundColor: theme.colorScheme.success,
+              foregroundColor: theme.colorScheme.onSuccess,
               padding: const EdgeInsets.symmetric(vertical: 16),
               shape: RoundedRectangleBorder(borderRadius: buttonRadius),
             ),
             child: Text(
               'PLAY WITH DRAGON',
-              style: theme.textTheme.labelMedium?.copyWith(
-                color: Colors.white,
+              style: AppTheme.buttonLabelTextStyle(theme.colorScheme).copyWith(
                 fontWeight: FontWeight.w700,
                 letterSpacing: 0.6,
               ),
@@ -262,7 +279,7 @@ class _PreQuizResultScreenState extends State<PreQuizResultScreen> {
         SizedBox(
           width: double.infinity,
           child: OutlinedButton(
-            onPressed: _goToLesson,
+            onPressed: _isNavigating ? null : _goToLesson,
             style: OutlinedButton.styleFrom(
               foregroundColor: theme.colorScheme.primary,
               padding: const EdgeInsets.symmetric(vertical: 16),
@@ -271,8 +288,7 @@ class _PreQuizResultScreenState extends State<PreQuizResultScreen> {
             ),
             child: Text(
               'GO TO LESSON',
-              style: theme.textTheme.labelMedium?.copyWith(
-                color: theme.colorScheme.primary,
+              style: AppTheme.buttonLabelTextStyle(theme.colorScheme).copyWith(
                 fontWeight: FontWeight.w700,
                 letterSpacing: 0.6,
               ),
@@ -287,38 +303,45 @@ class _PreQuizResultScreenState extends State<PreQuizResultScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
 
-    return Scaffold(
-      backgroundColor: theme.colorScheme.surfaceContainerLowest,
-      appBar: AppBar(
-        title: const Text('Survey Complete'),
-        centerTitle: true,
-        elevation: 0,
-        backgroundColor: Colors.transparent,
-        scrolledUnderElevation: 0,
-      ),
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
-          child: Column(
-            children: [
-              Expanded(
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    return SingleChildScrollView(
-                      physics: const ClampingScrollPhysics(),
-                      child: ConstrainedBox(
-                        constraints: BoxConstraints(
-                          minHeight: constraints.maxHeight,
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (bool didPop, dynamic result) {
+        if (didPop) return;
+        _goToLesson();
+      },
+      child: Scaffold(
+        backgroundColor: theme.colorScheme.surfaceContainerLowest,
+        appBar: AppBar(
+          title: const Text('Survey Complete'),
+          centerTitle: true,
+          elevation: 0,
+          backgroundColor: Colors.transparent,
+          scrolledUnderElevation: 0,
+        ),
+        body: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
+            child: Column(
+              children: [
+                Expanded(
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      return SingleChildScrollView(
+                        physics: const ClampingScrollPhysics(),
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(
+                            minHeight: constraints.maxHeight,
+                          ),
+                          child: Center(child: _buildHeroContent(theme)),
                         ),
-                        child: Center(child: _buildHeroContent(theme)),
-                      ),
-                    );
-                  },
+                      );
+                    },
+                  ),
                 ),
-              ),
-              const SizedBox(height: 16),
-              _buildActions(theme),
-            ],
+                const SizedBox(height: 16),
+                _buildActions(theme),
+              ],
+            ),
           ),
         ),
       ),

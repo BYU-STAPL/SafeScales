@@ -146,6 +146,8 @@ class _ShopScreenState extends State<ShopScreen> {
         lessonId,
       );
 
+      if (!mounted) return false;
+
       bool result = false;
       Item? selectedItem = shopProvider.getItemByIndex(
         selectedIndex!,
@@ -204,14 +206,8 @@ class _ShopScreenState extends State<ShopScreen> {
 
   @override
   Widget build(BuildContext context) {
-    ThemeData theme = Theme.of(context);
-
-    final Color primary = theme.colorScheme.primary;
-    final Color selected = primary;
-    final Color unselected = theme.colorScheme.primary.withValues(alpha: 0.5);
-    final Color selectedText = theme.colorScheme.onPrimary;
-    final Color unselectedText = primary;
-    final Color highlight = theme.colorScheme.green.withValues(alpha: 0.25);
+    final ThemeData theme = Theme.of(context);
+    final ColorScheme colors = theme.colorScheme;
 
     return Consumer2<ShopProvider, CourseProvider>(
       builder: (context, shopProvider, courseProvider, child) {
@@ -224,291 +220,104 @@ class _ShopScreenState extends State<ShopScreen> {
           children: [
             Scaffold(
               key: _scaffoldKey,
-              backgroundColor: Theme.of(context).colorScheme.surface,
+              backgroundColor: colors.surface,
               body: SafeArea(
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 25,
-                    vertical: 10,
-                  ),
+                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const SizedBox(height: 10),
-
-                      Row(
-                        children: [
-                          // Subtitle
-                          Expanded(
-                            child: Text(
-                              'Earn new items and habitats for your dragons by completing review sets from finished lessons.',
-                              style: theme.textTheme.labelMedium,
-                            ),
-                          ),
-
-                          // Refresh button
-                          Consumer<ShopProvider>(
-                            builder: (context, shopProvider, child) {
-                              return IconButton(
-                                onPressed:
-                                    shopProvider.isLoading
-                                        ? null
-                                        : () => shopProvider.refresh(),
-                                icon:
-                                    shopProvider.isLoading
-                                        ? const SizedBox(
-                                          width: 20,
-                                          height: 20,
-                                          child: CircularProgressIndicator(
-                                            strokeWidth: 2,
-                                          ),
-                                        )
-                                        : const Icon(Icons.refresh),
-                                tooltip: 'Refresh items',
-                              );
-                            },
-                          ),
-                        ],
-                      ),
-
-                      const SizedBox(height: 20),
-
-                      // Toggle Buttons
                       _buildToggleButtons(context, shopProvider),
-
-                      const SizedBox(height: 24),
-
-                      // Shop Items Grid
-                      _buildShop(items),
-
-                      if (selectedIndex != null)
-                        Padding(
-                          padding: const EdgeInsets.only(
-                            top: 12.0,
-                            bottom: 8.0,
-                          ),
-                          child: Center(
-                            child: ElevatedButton(
-                              onPressed: _handlePurchase,
-                              child: Text(
-                                'UNLOCK'.toUpperCase(),
-                                style: theme.textTheme.bodyMedium?.copyWith(
-                                  color: theme.colorScheme.onPrimary,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
+                      const SizedBox(height: 18),
+                      _buildIntroHeader(theme, shopProvider),
+                      const SizedBox(height: 18),
+                      _buildShop(items, shopProvider.isLoading),
+                      if (selectedIndex != null) _buildUnlockBar(theme),
                     ],
                   ),
                 ),
               ),
             ),
-            if (showLessonDialog)
-              Positioned.fill(
-                child: GestureDetector(
-                  onTap: () => setState(() => showLessonDialog = false),
-                  child: Container(
-                    color: theme.colorScheme.shadow.withValues(alpha: 0.3),
-                    child: Center(
-                      child: Container(
-                        width: 320,
-                        padding: const EdgeInsets.all(24),
-                        decoration: BoxDecoration(
-                          color: theme.colorScheme.surfaceContainer,
-                          borderRadius: BorderRadius.circular(18),
-                          boxShadow: [
-                            BoxShadow(
-                              color: theme.colorScheme.shadow.withValues(
-                                alpha: 0.08,
-                              ),
-                              blurRadius: 16,
-                              offset: const Offset(0, 8),
-                            ),
-                          ],
-                        ),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            // Title and close button row
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    'Select a lesson to review',
-                                    style: theme.textTheme.headlineSmall
-                                        ?.copyWith(
-                                          fontSize: 18 * AppTheme.fontSizeScale,
-                                        ),
-                                  ),
-                                ),
-                                IconButton(
-                                  icon: Icon(Icons.close),
-                                  onPressed:
-                                      () => setState(
-                                        () => showLessonDialog = false,
-                                      ),
-                                  padding: EdgeInsets.zero,
-                                  constraints: BoxConstraints(),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 18),
-                            ConstrainedBox(
-                              constraints: BoxConstraints(
-                                maxHeight:
-                                    MediaQuery.of(context).size.height * 0.5,
-                              ),
-                              child: ListView(
-                                shrinkWrap: true,
-                                children:
-                                    courseProvider.getAllCompletedLessons().map(
-                                      (lesson) {
-                                        return _buildLessonCardForReview(
-                                          lesson,
-                                        );
-                                      },
-                                    ).toList(),
-                              ),
-                            ),
-                            const SizedBox(height: 10),
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.end,
-                              children: [
-                                TextButton(
-                                  onPressed:
-                                      () => setState(
-                                        () => showLessonDialog = false,
-                                      ),
-                                  child: Text(
-                                    'CANCEL'.toUpperCase(),
-                                    style: TextStyle(
-                                      fontSize: 14 * AppTheme.fontSizeScale,
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                ElevatedButton(
-                                  onPressed:
-                                      selectedLessonIndex != null
-                                          ? () {
-                                            _completePurchase();
-                                          }
-                                          : null,
-                                  child: Text(
-                                    'SELECT'.toUpperCase(),
-                                    style: theme.textTheme.labelMedium
-                                        ?.copyWith(
-                                          color: theme.colorScheme.onPrimary,
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
+            if (showLessonDialog) _buildLessonDialog(theme, courseProvider),
           ],
         );
       },
     );
   }
 
-  Expanded _buildShop(List<Item> items) {
-    final Color highlight = Theme.of(
-      context,
-    ).colorScheme.green.withValues(alpha: 0.25);
-
-    return Expanded(
-      child: GridView.count(
-        crossAxisCount: 2,
-        mainAxisSpacing: 20,
-        crossAxisSpacing: 20,
-        childAspectRatio: 0.95,
-        children: [
-          for (int i = 0; i < items.length; i++)
-            ShopItemCard(
-              image: items[i].imageUrl,
-              name: items[i].name,
-              highlight: highlight,
-              onTap: () {
-                setState(() {
-                  selectedIndex = selectedIndex == i ? null : i;
-                });
-              },
-              isSelected: selectedIndex == i,
-            ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildToggleButtons(BuildContext context, ShopProvider shopProvider) {
-    ThemeData theme = Theme.of(context);
-    final Color selected = theme.colorScheme.primary;
-    final Color unselected = theme.colorScheme.primary.withValues(alpha: 0.5);
-    final Color selectedText = theme.colorScheme.onPrimary;
-    final Color unselectedText = theme.colorScheme.primary;
+  Widget _buildIntroHeader(ThemeData theme, ShopProvider shopProvider) {
+    final ColorScheme colors = theme.colorScheme;
 
     return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Expanded(
-          child: GestureDetector(
-            onTap:
-                () => setState(() {
-                  isItemsTabSelected = true;
-                  selectedIndex = null;
-                }),
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 200),
-              padding: const EdgeInsets.symmetric(vertical: 10),
-              decoration: BoxDecoration(
-                color: isItemsTabSelected ? selected : unselected,
-                borderRadius: BorderRadius.circular(12),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            decoration: BoxDecoration(
+              color: colors.primaryContainer.withValues(alpha: 0.55),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: colors.primary.withValues(alpha: 0.22),
+                width: 1,
               ),
-              child: Center(
-                child: Text(
-                  'ITEMS (${shopProvider.availableItems.length})'.toUpperCase(),
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: isItemsTabSelected ? selectedText : unselectedText,
-                    letterSpacing: 1.1,
-                  ),
-                ),
+            ),
+            child: Text(
+              'Earn items and habitats for your dragons by completing review sets from finished lessons.',
+              style: theme.textTheme.labelMedium?.copyWith(
+                color: colors.onPrimaryContainer,
+                height: 1.35,
               ),
             ),
           ),
         ),
         const SizedBox(width: 12),
-        Expanded(
-          child: GestureDetector(
-            onTap:
-                () => setState(() {
-                  isItemsTabSelected = false;
-                  selectedIndex = null;
-                }),
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 200),
-              padding: const EdgeInsets.symmetric(vertical: 10),
-              decoration: BoxDecoration(
-                color: !isItemsTabSelected ? selected : unselected,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Center(
-                child: Text(
-                  'HABITATS (${shopProvider.availableEnvironments.length})'
-                      .toUpperCase(),
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: !isItemsTabSelected ? selectedText : unselectedText,
-                    letterSpacing: 1.1,
+        Padding(
+          padding: const EdgeInsets.only(top: 2),
+          child: Material(
+            color: Colors.transparent,
+            child: Tooltip(
+              message: 'Refresh items',
+              child: InkWell(
+                onTap:
+                    shopProvider.isLoading
+                        ? null
+                        : () => shopProvider.refresh(),
+                borderRadius: BorderRadius.circular(22),
+                child: Container(
+                  width: 44,
+                  height: 44,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: colors.surfaceBright,
+                    borderRadius: BorderRadius.circular(22),
+                    border: Border.all(
+                      color: colors.primary.withValues(alpha: 0.55),
+                      width: 1.5,
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: colors.shadow.withValues(alpha: 0.08),
+                        blurRadius: 6,
+                        offset: const Offset(0, 2),
+                      ),
+                    ],
                   ),
+                  child:
+                      shopProvider.isLoading
+                          ? SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: colors.primary,
+                            ),
+                          )
+                          : Icon(
+                            Icons.refresh_rounded,
+                            color: colors.primary,
+                            size: 22,
+                          ),
                 ),
               ),
             ),
@@ -518,75 +327,383 @@ class _ShopScreenState extends State<ShopScreen> {
     );
   }
 
-  // Row _buildToggleButtons(Color selected, Color unselected, ShopProvider shopProvider, ThemeData theme, Color selectedText, Color unselectedText) {
-  //   return Row(
-  //     children: [
-  //       Expanded(
-  //         child: GestureDetector(
-  //           onTap:
-  //               () => setState(() {
-  //             selectedTab = 0;
-  //             selectedIndex = null;
-  //           }),
-  //           child: AnimatedContainer(
-  //             duration: const Duration(milliseconds: 200),
-  //             padding: const EdgeInsets.symmetric(vertical: 10),
-  //             decoration: BoxDecoration(
-  //               color: selectedTab == 0 ? selected : unselected,
-  //               borderRadius: BorderRadius.circular(12),
-  //             ),
-  //             child: Center(
-  //               child: Text(
-  //                 'ITEMS (${shopProvider.availableItems.length})'.toUpperCase(),
-  //                 style: theme.textTheme.bodySmall?.copyWith(
-  //                   color:
-  //                   selectedTab == 0
-  //                       ? selectedText
-  //                       : unselectedText,
-  //                   letterSpacing: 1.1,
-  //                 ),
-  //               ),
-  //             ),
-  //           ),
-  //         ),
-  //       ),
-  //       const SizedBox(width: 12),
-  //       Expanded(
-  //         child: GestureDetector(
-  //           onTap:
-  //               () => setState(() {
-  //             selectedTab = 1;
-  //             selectedIndex = null;
-  //           }),
-  //           child: AnimatedContainer(
-  //             duration: const Duration(milliseconds: 200),
-  //             padding: const EdgeInsets.symmetric(vertical: 10),
-  //             decoration: BoxDecoration(
-  //               color: selectedTab == 1 ? selected : unselected,
-  //               borderRadius: BorderRadius.circular(12),
-  //             ),
-  //             child: Center(
-  //               child: Text(
-  //                 'ENVIRONMENTS (${shopProvider.availableEnvironments.length})'.toUpperCase(),
-  //                 style: theme.textTheme.bodySmall?.copyWith(
-  //                   color:
-  //                   selectedTab == 1
-  //                       ? selectedText
-  //                       : unselectedText,
-  //                   letterSpacing: 1.1,
-  //                 ),
-  //               ),
-  //             ),
-  //           ),
-  //         ),
-  //       ),
-  //     ],
-  //   );
-  // }
+  Widget _buildUnlockBar(ThemeData theme) {
+    final ColorScheme colors = theme.colorScheme;
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 14),
+      child: SizedBox(
+        width: double.infinity,
+        child: ElevatedButton(
+          onPressed: _handlePurchase,
+          style: ElevatedButton.styleFrom(
+            backgroundColor: colors.secondary,
+            foregroundColor: colors.onSecondary,
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+            elevation: 1,
+            shadowColor: colors.shadow.withValues(alpha: 0.2),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+            ),
+          ),
+          child: Text(
+            'UNLOCK',
+            style: AppTheme.buttonLabelTextStyle(colors).copyWith(
+              fontSize: theme.textTheme.bodyMedium?.fontSize,
+              fontWeight: FontWeight.w600,
+              letterSpacing: 0.8,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildLessonDialog(
+    ThemeData theme,
+    CourseProvider courseProvider,
+  ) {
+    final ColorScheme colors = theme.colorScheme;
+    final completedLessons = courseProvider.getAllCompletedLessons();
+
+    return Positioned.fill(
+      child: GestureDetector(
+        onTap: () => setState(() => showLessonDialog = false),
+        child: Container(
+          color: colors.scrim.withValues(alpha: 0.45),
+          child: Center(
+            child: GestureDetector(
+              onTap: () {}, // Prevent dismiss when tapping dialog
+              child: Container(
+                width: 340,
+                margin: const EdgeInsets.symmetric(horizontal: 24),
+                padding: const EdgeInsets.fromLTRB(22, 20, 22, 18),
+                decoration: BoxDecoration(
+                  color: colors.surfaceBright,
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(
+                    color: colors.outlineVariant.withValues(alpha: 0.65),
+                    width: 1,
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: colors.shadow.withValues(alpha: 0.12),
+                      blurRadius: 24,
+                      offset: const Offset(0, 10),
+                    ),
+                  ],
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'Select a lesson to review',
+                            style: theme.textTheme.headlineSmall?.copyWith(
+                              fontSize: 18 * AppTheme.fontSizeScale,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        Material(
+                          color: Colors.transparent,
+                          child: InkWell(
+                            onTap:
+                                () =>
+                                    setState(() => showLessonDialog = false),
+                            borderRadius: BorderRadius.circular(18),
+                            child: Container(
+                              width: 36,
+                              height: 36,
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                color: colors.surface,
+                                borderRadius: BorderRadius.circular(18),
+                                border: Border.all(
+                                  color: colors.outlineVariant,
+                                  width: 1,
+                                ),
+                              ),
+                              child: Icon(
+                                Icons.close_rounded,
+                                size: 18,
+                                color: colors.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      'Complete a review set to unlock your selection.',
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxHeight: MediaQuery.of(context).size.height * 0.45,
+                      ),
+                      child:
+                          completedLessons.isEmpty
+                              ? Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 28,
+                                ),
+                                child: Center(
+                                  child: Text(
+                                    'No completed lessons yet.',
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: colors.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ),
+                              )
+                              : ListView(
+                                shrinkWrap: true,
+                                children:
+                                    completedLessons
+                                        .map(_buildLessonCardForReview)
+                                        .toList(),
+                              ),
+                    ),
+                    const SizedBox(height: 14),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        TextButton(
+                          onPressed:
+                              () => setState(() => showLessonDialog = false),
+                          child: Text(
+                            'CANCEL',
+                            style: TextStyle(
+                              fontSize: 14 * AppTheme.fontSizeScale,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        ElevatedButton(
+                          onPressed:
+                              selectedLessonIndex != null
+                                  ? _completePurchase
+                                  : null,
+                          style: ElevatedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 18,
+                              vertical: 12,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                          child: Text(
+                            'SELECT',
+                            style: AppTheme.buttonLabelTextStyle(
+                              colors,
+                            ).copyWith(fontWeight: FontWeight.w600),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Expanded _buildShop(List<Item> items, bool isLoading) {
+    final ThemeData theme = Theme.of(context);
+    final ColorScheme colors = theme.colorScheme;
+
+    return Expanded(
+      child:
+          isLoading && items.isEmpty
+              ? Center(
+                child: CircularProgressIndicator(color: colors.primary),
+              )
+              : items.isEmpty
+              ? _buildEmptyState(theme)
+              : GridView.builder(
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 2,
+                  mainAxisSpacing: 16,
+                  crossAxisSpacing: 16,
+                  childAspectRatio: 0.95,
+                ),
+                itemCount: items.length,
+                itemBuilder: (context, i) {
+                  return ShopItemCard(
+                    image: items[i].imageUrl,
+                    name: items[i].name,
+                    onTap: () {
+                      setState(() {
+                        selectedIndex = selectedIndex == i ? null : i;
+                      });
+                    },
+                    isSelected: selectedIndex == i,
+                  );
+                },
+              ),
+    );
+  }
+
+  Widget _buildEmptyState(ThemeData theme) {
+    final ColorScheme colors = theme.colorScheme;
+    final String label =
+        isItemsTabSelected ? 'items' : 'habitats';
+
+    return Center(
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 36),
+        decoration: BoxDecoration(
+          color: colors.surfaceContainerLow,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(
+            color: colors.outlineVariant.withValues(alpha: 0.7),
+            width: 1,
+          ),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              isItemsTabSelected
+                  ? Icons.shopping_bag_outlined
+                  : Icons.landscape_outlined,
+              size: 40,
+              color: colors.primary.withValues(alpha: 0.7),
+            ),
+            const SizedBox(height: 14),
+            Text(
+              'No $label available',
+              style: theme.textTheme.headlineSmall?.copyWith(
+                fontSize: 17,
+                fontWeight: FontWeight.w600,
+              ),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Check back later or refresh to see new rewards.',
+              style: theme.textTheme.labelMedium?.copyWith(
+                color: colors.onSurfaceVariant,
+                height: 1.35,
+              ),
+              textAlign: TextAlign.center,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildToggleButtons(BuildContext context, ShopProvider shopProvider) {
+    final ThemeData theme = Theme.of(context);
+    final ColorScheme colors = theme.colorScheme;
+
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: colors.outlineVariant.withValues(alpha: 0.65),
+          width: 1,
+        ),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: _buildSegment(
+              theme: theme,
+              label: 'Items (${shopProvider.availableItems.length})',
+              selected: isItemsTabSelected,
+              onTap: () {
+                setState(() {
+                  isItemsTabSelected = true;
+                  selectedIndex = null;
+                });
+              },
+            ),
+          ),
+          Expanded(
+            child: _buildSegment(
+              theme: theme,
+              label:
+                  'Habitats (${shopProvider.availableEnvironments.length})',
+              selected: !isItemsTabSelected,
+              onTap: () {
+                setState(() {
+                  isItemsTabSelected = false;
+                  selectedIndex = null;
+                });
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSegment({
+    required ThemeData theme,
+    required String label,
+    required bool selected,
+    required VoidCallback onTap,
+  }) {
+    final ColorScheme colors = theme.colorScheme;
+
+    return GestureDetector(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        curve: Curves.easeOut,
+        padding: const EdgeInsets.symmetric(vertical: 11),
+        decoration: BoxDecoration(
+          color: selected ? colors.primary : Colors.transparent,
+          borderRadius: BorderRadius.circular(11),
+          boxShadow:
+              selected
+                  ? [
+                    BoxShadow(
+                      color: colors.shadow.withValues(alpha: 0.08),
+                      blurRadius: 6,
+                      offset: const Offset(0, 2),
+                    ),
+                  ]
+                  : null,
+        ),
+        child: Center(
+          child: Text(
+            label.toUpperCase(),
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: selected ? colors.onPrimary : colors.onSurfaceVariant,
+              fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+              letterSpacing: 0.6,
+              fontSize: 13 * AppTheme.fontSizeScale,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 
   GestureDetector _buildLessonCardForReview(Lesson lesson) {
-    ThemeData theme = Theme.of(context);
-    Color selectionColor = theme.colorScheme.primary;
+    final ThemeData theme = Theme.of(context);
+    final ColorScheme colors = theme.colorScheme;
+    final bool isSelected = selectedLessonIndex == lesson.lessonId;
 
     return GestureDetector(
       onTap: () {
@@ -594,26 +711,45 @@ class _ShopScreenState extends State<ShopScreen> {
           selectedLessonIndex = lesson.lessonId;
         });
       },
-      child: Container(
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
         margin: const EdgeInsets.only(bottom: 10),
-        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 14),
+        padding: const EdgeInsets.symmetric(vertical: 13, horizontal: 14),
         decoration: BoxDecoration(
           color:
-              selectedLessonIndex == lesson.lessonId
-                  ? selectionColor.withValues(alpha: 0.12)
-                  : theme.colorScheme.surfaceDim,
-          borderRadius: BorderRadius.circular(10),
+              isSelected
+                  ? colors.primaryContainer.withValues(alpha: 0.65)
+                  : colors.surfaceContainerLow,
+          borderRadius: BorderRadius.circular(12),
           border: Border.all(
             color:
-                selectedLessonIndex == lesson.lessonId
-                    ? selectionColor
-                    : Colors.transparent,
-            width: 2,
+                isSelected
+                    ? colors.primary
+                    : colors.outlineVariant.withValues(alpha: 0.7),
+            width: isSelected ? 1.8 : 1,
           ),
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [Text(lesson.title, style: theme.textTheme.bodyMedium)],
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                lesson.title,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+                  color:
+                      isSelected
+                          ? colors.onPrimaryContainer
+                          : colors.onSurface,
+                ),
+              ),
+            ),
+            if (isSelected)
+              Icon(
+                Icons.check_circle_rounded,
+                size: 20,
+                color: colors.primary,
+              ),
+          ],
         ),
       ),
     );

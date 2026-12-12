@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:provider/provider.dart';
 import 'package:safe_scales/models/review_set_entry.dart';
 import 'package:safe_scales/providers/course_provider.dart';
 import 'package:safe_scales/services/user_state_service.dart';
 import 'package:safe_scales/services/activity_event_service.dart';
 import 'package:safe_scales/ui/screens/review_set/review_screen.dart';
+import 'package:safe_scales/ui/widgets/dragon_image_widget.dart';
 
 class ReviewListScreen extends StatelessWidget {
   const ReviewListScreen({super.key});
@@ -52,15 +52,17 @@ class ReviewListScreen extends StatelessWidget {
         return Scaffold(
           body: SafeArea(
             child: SingleChildScrollView(
-              padding: const EdgeInsets.all(20),
+              padding: const EdgeInsets.symmetric(
+                horizontal: 25,
+                vertical: 10,
+              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  const SizedBox(height: 10),
                   Text(
                     'Complete review sets from finished lessons to reinforce key concepts and improve retention.',
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: theme.colorScheme.onSurface.withValues(alpha: 0.8),
-                    ),
+                    style: theme.textTheme.labelMedium,
                   ),
                   const SizedBox(height: 24),
                   if (entries.isEmpty)
@@ -107,7 +109,12 @@ class ReviewListScreen extends StatelessWidget {
     if (!entry.isUnlocked) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: const Text('Complete this lesson to unlock'),
+          content: Text(
+            'Complete this lesson to unlock',
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.onInverseSurface,
+            ),
+          ),
           backgroundColor: Theme.of(context).colorScheme.inverseSurface,
         ),
       );
@@ -118,8 +125,11 @@ class ReviewListScreen extends StatelessWidget {
     if (questionSet == null || questionSet.questions.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: const Text(
-            'A five-question review set is not available for this lesson.',
+          content: Text(
+            'A review set is not available for this lesson.',
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.onInverseSurface,
+            ),
           ),
           backgroundColor: Theme.of(context).colorScheme.inverseSurface,
         ),
@@ -152,7 +162,7 @@ class ReviewListScreen extends StatelessWidget {
             (context) => ReviewScreen(
               questionSet: questionSet,
               lessonId: entry.lessonId,
-              needToShowShop: false,
+              needToShowShop: true,
             ),
       ),
     );
@@ -188,7 +198,7 @@ class _ReviewSetCard extends StatelessWidget {
     String subtitle;
     if (entry.isUnlocked && entry.questionSet != null) {
       final count = entry.questionSet!.questions.length;
-      subtitle = '$count questions';
+      subtitle = count == 1 ? '1 question' : '$count questions';
     } else {
       subtitle = 'Complete this lesson to unlock';
     }
@@ -214,14 +224,9 @@ class _ReviewSetCard extends StatelessWidget {
           borderRadius: BorderRadius.circular(12),
           child: Row(
             children: [
-              CircleAvatar(
-                radius: 20,
-                backgroundColor: primary.withValues(alpha: 0.1),
-                child: FaIcon(
-                  FontAwesomeIcons.repeat,
-                  size: 20,
-                  color: primary,
-                ),
+              DragonImageWidget(
+                moduleId: entry.lessonId,
+                size: 40,
               ),
               const SizedBox(width: 16),
               Expanded(

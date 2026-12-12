@@ -1,4 +1,6 @@
+import 'package:flutter/foundation.dart';
 import 'package:safe_scales/config/supabase_config.dart';
+import 'package:safe_scales/models/dragon_placement.dart';
 import 'package:safe_scales/services/activity_event_service.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -80,7 +82,62 @@ class DragonDecorationRepository {
     }
   }
 
+  /// Load the saved dragon placement (position/scale). Returns null when
+  /// nothing is saved or the `dragon_placements` column does not exist yet,
+  /// so callers fall back to the default placement.
+  Future<DragonPlacement?> loadDragonPlacement({
+    required String userId,
+    required String dragonId,
+  }) async {
+    try {
+      final response =
+          await _supabase
+              .from('Users')
+              .select('dragon_placements')
+              .eq('id', userId)
+              .single();
+      final raw = response['dragon_placements'];
+      if (raw is! Map) return null;
+      return DragonPlacement.fromJson(raw[dragonId]);
+    } catch (e) {
+      debugPrint('Dragon placement unavailable, using default: $e');
+      return null;
+    }
+  }
+
   // ---------------- UPDATE ----------------
+
+  /// Save (or clear, when [placement] is null) the dragon placement.
+  Future<bool> saveDragonPlacement({
+    required String userId,
+    required String dragonId,
+    required DragonPlacement? placement,
+  }) async {
+    try {
+      final response =
+          await _supabase
+              .from('Users')
+              .select('dragon_placements')
+              .eq('id', userId)
+              .single();
+      final raw = response['dragon_placements'];
+      final placements =
+          raw is Map ? Map<String, dynamic>.from(raw) : <String, dynamic>{};
+      if (placement == null) {
+        placements.remove(dragonId);
+      } else {
+        placements[dragonId] = placement.toJson();
+      }
+      await _supabase
+          .from('Users')
+          .update({'dragon_placements': placements})
+          .eq('id', userId);
+      return true;
+    } catch (e) {
+      debugPrint('Error saving dragon placement: $e');
+      return false;
+    }
+  }
 
   /// Save the new chosen environment
   Future<void> updateUserEnvironment(

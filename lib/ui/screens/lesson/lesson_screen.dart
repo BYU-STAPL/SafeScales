@@ -435,13 +435,11 @@ class _LessonScreenState extends State<LessonScreen>
                   height: 44,
                   decoration: BoxDecoration(
                     color: iconBgColor,
-                    shape: isCompleted ? BoxShape.circle : BoxShape.rectangle,
-                    borderRadius:
-                        isCompleted ? null : BorderRadius.circular(10),
+                    borderRadius: BorderRadius.circular(10),
                   ),
                   child: Icon(
                     isCompleted ? Icons.check_rounded : leadingIcon,
-                    size: isCompleted ? 25 : 18,
+                    size: 18,
                     color: iconColor,
                   ),
                 ),
@@ -731,8 +729,11 @@ class _LessonScreenState extends State<LessonScreen>
     if (questionSet == null || questionSet.questions.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: const Text(
+          content: Text(
             'The Teacher has not created a review set for this lesson',
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.onInverseSurface,
+            ),
           ),
           backgroundColor: Theme.of(context).colorScheme.inverseSurface,
         ),
@@ -878,7 +879,12 @@ class _LessonScreenState extends State<LessonScreen>
           setState(() => _isLoading = false);
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text('Error updating progress: $e'),
+              content: Text(
+                'Error updating progress: $e',
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.onError,
+                ),
+              ),
               backgroundColor: Theme.of(context).colorScheme.error,
             ),
           );
@@ -964,7 +970,12 @@ class _LessonScreenState extends State<LessonScreen>
             setState(() => _isLoading = false);
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
-                content: Text('Error updating progress: $e'),
+                content: Text(
+                  'Error updating progress: $e',
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.onError,
+                  ),
+                ),
                 backgroundColor: Theme.of(context).colorScheme.error,
               ),
             );

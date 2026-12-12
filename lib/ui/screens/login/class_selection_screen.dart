@@ -52,7 +52,7 @@ class _ClassSelectionScreenState extends State<ClassSelectionScreen> {
         return;
       }
     } catch (e) {
-      print('❌Error checking joined classes: $e');
+      debugPrint('Error checking joined classes: $e');
     }
 
     // If no joined classes or error occurred, fetch available classes
@@ -92,7 +92,12 @@ class _ClassSelectionScreenState extends State<ClassSelectionScreen> {
           final theme = Theme.of(context);
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text('Successfully joined class!'),
+              content: Text(
+                'Successfully joined class!',
+                style: TextStyle(
+                  color: theme.colorScheme.onSecondaryContainer,
+                ),
+              ),
               backgroundColor: theme.colorScheme.secondaryContainer,
             ),
           );
@@ -110,7 +115,12 @@ class _ClassSelectionScreenState extends State<ClassSelectionScreen> {
           final theme = Theme.of(context);
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text('You have already joined this class'),
+              content: Text(
+                'You have already joined this class',
+                style: TextStyle(
+                  color: theme.colorScheme.onTertiaryContainer,
+                ),
+              ),
               backgroundColor: theme.colorScheme.tertiaryContainer,
             ),
           );
@@ -121,7 +131,10 @@ class _ClassSelectionScreenState extends State<ClassSelectionScreen> {
         final theme = Theme.of(context);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(e.toString()),
+            content: Text(
+              e.toString(),
+              style: TextStyle(color: theme.colorScheme.onErrorContainer),
+            ),
             backgroundColor: theme.colorScheme.errorContainer,
           ),
         );
@@ -235,12 +248,11 @@ class _ClassSelectionScreenState extends State<ClassSelectionScreen> {
                                         () => _joinClass(classData['id']),
                                     child: Text(
                                       'Join Class'.toUpperCase(),
-                                      style: theme.textTheme.labelMedium
-                                          ?.copyWith(
-                                            color:
-                                                theme.colorScheme.onPrimary,
-                                            fontWeight: FontWeight.w600,
-                                          ),
+                                      style: AppTheme.buttonLabelTextStyle(
+                                        theme.colorScheme,
+                                      ).copyWith(
+                                        fontWeight: FontWeight.w600,
+                                      ),
                                     ),
                                   ),
                                 ),

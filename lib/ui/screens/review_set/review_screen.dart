@@ -8,21 +8,24 @@ import 'package:safe_scales/ui/screens/review_set/review_results_screen.dart';
 
 import '../../../services/activity_event_service.dart';
 import '../../../providers/shop_provider.dart';
+import '../../../themes/app_theme.dart';
+import '../../widgets/answer_feedback.dart';
+import '../../widgets/leave_activity_dialog.dart';
 import '../../widgets/progress_bar.dart';
 import '../../../models/question.dart';
 import '../../widgets/question_widget.dart';
-import '../../widgets/styled_markdown.dart';
 import '../../widgets/tts_progress_bar.dart';
 import '../../widgets/voice_button.dart';
+import '../../../services/question_speech.dart';
 import '../../../services/tts_service.dart';
 
 class ReviewScreen extends StatefulWidget {
   final QuestionSet questionSet;
   final String? lessonId;
-  String? image;
+  final String? image;
   final bool needToShowShop;
 
-  ReviewScreen({
+  const ReviewScreen({
     super.key,
     required this.questionSet,
     this.lessonId,
@@ -31,8 +34,11 @@ class ReviewScreen extends StatefulWidget {
   });
 
   @override
-  _ReviewScreenState createState() => _ReviewScreenState();
+  State<ReviewScreen> createState() => _ReviewScreenState();
 }
+
+/// How long the answer-check feedback popup stays on screen before auto-dismissing.
+const Duration kAnswerFeedbackDuration = Duration(milliseconds: 3500);
 
 class _ReviewScreenState extends State<ReviewScreen>
     with WidgetsBindingObserver {
@@ -125,21 +131,7 @@ class _ReviewScreenState extends State<ReviewScreen>
   }
 
   String _buildQuestionTextForTTS(int questionIndex) {
-    final question = widget.questionSet.questions[questionIndex];
-    final buffer = StringBuffer();
-
-    buffer.write('Question: ${question.questionText}');
-    if (question.text != null && question.text!.isNotEmpty) {
-      buffer.write('. ${question.text}');
-    }
-    buffer.write('. Options: ');
-
-    for (int i = 0; i < question.options.length; i++) {
-      final letter = String.fromCharCode(65 + i); // A, B, C, D...
-      buffer.write('$letter) ${question.options[i]}. ');
-    }
-
-    return buffer.toString();
+    return buildQuestionSpeechText(widget.questionSet.questions[questionIndex]);
   }
 
   Future<void> _initializeData() async {
@@ -239,6 +231,7 @@ class _ReviewScreenState extends State<ReviewScreen>
 
     // if (widget.isComingFromShopRoute) {
     // Show results screen and then return to previous screen
+    if (!mounted) return;
     await Navigator.push(
       context,
       MaterialPageRoute(
@@ -326,17 +319,7 @@ class _ReviewScreenState extends State<ReviewScreen>
 
   bool _isAnswerCorrect(int questionIndex) {
     final question = widget.questionSet.questions[questionIndex];
-    final userAnswer = userAnswers[questionIndex];
-
-    if (userAnswer.length != question.correctAnswerIndices.length) return false;
-
-    final sortedUser = List<int>.from(userAnswer)..sort();
-    final sortedCorrect = List<int>.from(question.correctAnswerIndices)..sort();
-
-    for (int i = 0; i < sortedUser.length; i++) {
-      if (sortedUser[i] != sortedCorrect[i]) return false;
-    }
-    return true;
+    return question.isCorrect(userAnswers[questionIndex]);
   }
 
   void _checkQuestion() {
@@ -373,7 +356,7 @@ class _ReviewScreenState extends State<ReviewScreen>
         );
       });
     }
-    _responseStopwatch..reset();
+    _responseStopwatch.reset();
     if (_isAppForeground) {
       _responseStopwatch.start();
     }
@@ -524,14 +507,27 @@ class _ReviewScreenState extends State<ReviewScreen>
     );
   }
 
+  Future<void> _handleLeavePop(bool didPop) async {
+    if (didPop) return;
+
+    final shouldLeave = await showLeaveActivityDialog(
+      context,
+      title: 'Leave review?',
+    );
+    if (shouldLeave && mounted) {
+      Navigator.pop(context, false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     ThemeData theme = Theme.of(context);
 
     AppBar appBar = AppBar(centerTitle: true, title: Text('Review Set'));
 
+    final Widget body;
     if (!isStarted) {
-      return Scaffold(
+      body = Scaffold(
         appBar: appBar,
         body: Padding(
           padding: EdgeInsets.symmetric(horizontal: 30, vertical: 10),
@@ -553,7 +549,9 @@ class _ReviewScreenState extends State<ReviewScreen>
                       Row(
                         children: [
                           Text(
-                            '${widget.questionSet.questions.length} questions',
+                            widget.questionSet.questions.length == 1
+                                ? '1 question'
+                                : '${widget.questionSet.questions.length} questions',
                           ),
                         ],
                       ),
@@ -576,10 +574,11 @@ class _ReviewScreenState extends State<ReviewScreen>
                   },
                   child: Text(
                     'Start'.toUpperCase(),
-                    style: TextStyle(
-                      fontSize: theme.textTheme.bodyLarge?.fontSize,
-                      color: theme.colorScheme.onPrimary,
-                    ),
+                    style: AppTheme.buttonLabelTextStyle(theme.colorScheme)
+                        .copyWith(
+                          fontSize: theme.textTheme.bodyLarge?.fontSize,
+                          fontWeight: FontWeight.w600,
+                        ),
                   ),
                 ),
               ),
@@ -589,90 +588,100 @@ class _ReviewScreenState extends State<ReviewScreen>
           ),
         ),
       );
-    }
+    } else {
+      final progress =
+          (currentQuestionIndex + 1) / widget.questionSet.questions.length;
 
-    final progress =
-        (currentQuestionIndex + 1) / widget.questionSet.questions.length;
+      body = Consumer<ShopProvider>(
+        builder: (context, shopProvider, child) {
+          return Scaffold(
+            appBar: appBar,
+            body: Column(
+              children: [
+                ProgressBar(
+                  progress: progress,
+                  currentSlideIndex: currentQuestionIndex,
+                  slideLength: widget.questionSet.questions.length,
+                  slideName: 'questions',
+                ),
 
-    return Consumer<ShopProvider>(
-      builder: (context, shopProvider, child) {
-        return Scaffold(
-          appBar: appBar,
-          body: Column(
-            children: [
-              ProgressBar(
-                progress: progress,
-                currentSlideIndex: currentQuestionIndex,
-                slideLength: widget.questionSet.questions.length,
-                slideName: 'questions',
-              ),
-
-              // showAnswerMessage ? _buildAnswerCheckCard() : SizedBox.shrink(),
-              Expanded(
-                child: Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 30, vertical: 10),
-                  child: Column(
-                    children: [
-                      // Voice button for read aloud
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 10),
-                        child: VoiceButton(
-                          text: _buildQuestionTextForTTS(currentQuestionIndex),
-                          pageIndex: currentQuestionIndex,
-                          size: 35,
-                          onStateChanged: () {
-                            setState(() {
-                              // Trigger rebuild to update UI state
-                            });
-                          },
-                          margin: EdgeInsets.zero,
-                        ),
-                      ),
-                      // Question widget
-                      Expanded(
-                        child: QuestionWidget(
-                          key: ValueKey(
-                            widget
-                                .questionSet
-                                .questions[currentQuestionIndex]
-                                .id,
+                // showAnswerMessage ? _buildAnswerCheckCard() : SizedBox.shrink(),
+                Expanded(
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 30, vertical: 10),
+                    child: Column(
+                      children: [
+                        // Voice button for read aloud
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 10),
+                          child: VoiceButton(
+                            text: _buildQuestionTextForTTS(
+                              currentQuestionIndex,
+                            ),
+                            pageIndex: currentQuestionIndex,
+                            size: 35,
+                            onStateChanged: () {
+                              setState(() {
+                                // Trigger rebuild to update UI state
+                              });
+                            },
+                            margin: EdgeInsets.zero,
                           ),
-                          question:
+                        ),
+                        // Question widget
+                        Expanded(
+                          child: QuestionWidget(
+                            key: ValueKey(
                               widget
                                   .questionSet
-                                  .questions[currentQuestionIndex],
-                          selectedAnswers: userAnswers[currentQuestionIndex],
-                          onAnswerChanged: (answers) {
-                            setState(() {
-                              userAnswers[currentQuestionIndex] = answers;
-                            });
-                          },
-                          showCorrectAnswer:
-                              widget.questionSet.showCorrectAnswers,
-                          showExplanation:
-                              widget.questionSet.showExplanations,
-                          isResponseLocked: isResponseLocked,
+                                  .questions[currentQuestionIndex]
+                                  .id,
+                            ),
+                            question:
+                                widget
+                                    .questionSet
+                                    .questions[currentQuestionIndex],
+                            selectedAnswers: userAnswers[currentQuestionIndex],
+                            onAnswerChanged: (answers) {
+                              setState(() {
+                                userAnswers[currentQuestionIndex] = answers;
+                              });
+                            },
+                            showCorrectAnswer:
+                                widget.questionSet.showCorrectAnswers,
+                            showExplanation:
+                                widget.questionSet.showExplanations,
+                            isResponseLocked: isResponseLocked,
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
-              ),
 
-              TtsProgressBar(
-                ttsService: _ttsService,
-                cleanText: TtsService.cleanTextForProgress(
-                  _buildQuestionTextForTTS(currentQuestionIndex),
+                TtsProgressBar(
+                  ttsService: _ttsService,
+                  cleanText: TtsService.cleanTextForProgress(
+                    _buildQuestionTextForTTS(currentQuestionIndex),
+                  ),
                 ),
-              ),
 
-              _buildNavigationBar(),
+                _buildNavigationBar(),
 
-              SizedBox(height: 20),
-            ],
-          ),
-        );
+                SizedBox(height: 20),
+              ],
+            ),
+          );
+        },
+      );
+    }
+
+    return PopScope(
+      canPop: !isStarted || _isCompleted,
+      onPopInvokedWithResult: (bool didPop, dynamic result) {
+        _handleLeavePop(didPop);
       },
+      child: body,
     );
   }
 
@@ -697,7 +706,7 @@ class _ReviewScreenState extends State<ReviewScreen>
           isCorrect: isCurrentQuestionCorrect,
           explanation: explanation,
         ),
-        duration: const Duration(seconds: 5),
+        duration: kAnswerFeedbackDuration,
         backgroundColor: bgColor,
         // behavior: SnackBarBehavior.floating,
       ),
@@ -740,53 +749,4 @@ class _ReviewScreenState extends State<ReviewScreen>
   //         ),
   //       );
   // }
-}
-
-class ReviewAnswerFeedback extends StatelessWidget {
-  const ReviewAnswerFeedback({
-    super.key,
-    required this.isCorrect,
-    required this.explanation,
-  });
-
-  final bool isCorrect;
-  final String explanation;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final color =
-        isCorrect ? theme.colorScheme.secondary : theme.colorScheme.error;
-
-    return ConstrainedBox(
-      constraints: const BoxConstraints(maxHeight: 200),
-      child: SingleChildScrollView(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Row(
-              children: [
-                Icon(
-                  isCorrect ? Icons.check_circle : Icons.error,
-                  color: color,
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    isCorrect ? 'Correct!' : 'Incorrect, try again.',
-                    style: theme.textTheme.labelLarge?.copyWith(color: color),
-                  ),
-                ),
-              ],
-            ),
-            if (explanation.trim().isNotEmpty) ...[
-              const SizedBox(height: 8),
-              StyledMarkdown(data: explanation),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
 }

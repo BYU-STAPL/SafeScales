@@ -4,15 +4,23 @@ This app shares Supabase project `mqeijlaukrmcirwadrhl` with the instructor dash
 
 ## Sign-in paths
 
-1. **Independent Learning** — email + password via Supabase Auth (`signInWithPassword` / `signUp`).
-2. **Join a Class** — class code + username via Edge Function `class-code-auth`, then `auth.setSession`.
+Students use **class code + username** via Edge Function `class-code-auth`, then `auth.setSession`.
+
+The app opens with two explicit choices:
+
+1. **Create Account** (`mode: "create"`) — fails if the username already exists.
+2. **Sign In** (`mode: "signin"`) — fails if the username does not exist.
+
+This prevents a mistyped username from silently creating a new account on every attempt.
+
+Legacy **email + password** Auth (`AuthScreen`) still exists for password recovery / older independent accounts, but is not shown on the main entry screen.
 
 Passwords live only in **Supabase Auth** (`auth.users`). Profile data lives in `public."Users"`.  
 **`Users.id` must equal `auth.users.id`.**
 
 ## Password reset / first-time Auth setup
 
-1. On Independent Learning login, use **Forgot / set up password**.
+1. On legacy email login (`AuthScreen`), use **Forgot / set up password**.
 2. App calls `resetPasswordForEmail` with `redirectTo` = current web origin, or `com.safescales.byu://set-password` on Android.
 3. Opening the email link creates a `PASSWORD_RECOVERY` session.
 4. `onAuthStateChange` defers async work (microtask) so `updateUser({ password })` cannot deadlock GoTrue’s lock.

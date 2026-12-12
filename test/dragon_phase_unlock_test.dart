@@ -60,6 +60,17 @@ void main() {
     );
   });
 
+  test('highest phase after reading completion is the teen stage', () {
+    final phases = DragonService.calculateUnlockedPhases(
+      progress(preQuiz: true, reading: true),
+    );
+    final highest = DragonService.phaseOrder.lastWhere(phases.contains);
+
+    expect(highest, 'stage2');
+    expect(DragonService.phaseDisplayNames[highest], 'Teen');
+    expect(DragonService.phaseAliases['teen'], 'stage2');
+  });
+
   test('milestones unlock egg, baby, teen, then adult in order', () {
     expect(DragonService.calculateUnlockedPhases(progress()), ['egg']);
     expect(

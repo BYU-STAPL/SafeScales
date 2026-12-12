@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:safe_scales/models/dragon_placement.dart';
 import 'package:safe_scales/models/sticker_item_model.dart';
 import 'package:safe_scales/repositories/dragon_decoration_repository.dart';
 import 'package:safe_scales/services/item_service.dart';
@@ -170,6 +171,23 @@ class DragonDecorationService {
       throw DragonDecorationServiceException('Failed to load decoration: $e');
     }
   }
+
+  /// Load the saved dragon placement; null means use the default placement.
+  Future<DragonPlacement?> loadDragonPlacement({
+    required String userId,
+    required String dragonId,
+  }) => _repository.loadDragonPlacement(userId: userId, dragonId: dragonId);
+
+  /// Save the dragon placement; pass null to reset to the default.
+  Future<bool> saveDragonPlacement({
+    required String userId,
+    required String dragonId,
+    required DragonPlacement? placement,
+  }) => _repository.saveDragonPlacement(
+    userId: userId,
+    dragonId: dragonId,
+    placement: placement,
+  );
 
   /// Clear all decorations for a dragon
   Future<bool> clearDragonDecoration({

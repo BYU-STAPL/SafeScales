@@ -10,6 +10,9 @@ class Dragon {
   final Map<String, String> phaseImages;
   final List<String> phaseOrder;
 
+  // Optional animated GIF URLs keyed by phase (same keys as phaseImages)
+  final Map<String, String> phaseGifs;
+
   Dragon({
     required this.id,
     required this.speciesName,
@@ -19,6 +22,7 @@ class Dragon {
     required this.name,
     required this.phaseImages,
     required this.phaseOrder,
+    this.phaseGifs = const {},
   });
 
   // Convenience getters for common phases (for backward compatibility)
@@ -30,6 +34,11 @@ class Dragon {
   // Get image for any phase
   String getImageForPhase(String phase) {
     return phaseImages[phase] ?? phaseImages['egg'] ?? '';
+  }
+
+  // Get the animated GIF for a phase, or an empty string if none exists
+  String getGifForPhase(String phase) {
+    return phaseGifs[phase] ?? '';
   }
 
   // Get all available phases

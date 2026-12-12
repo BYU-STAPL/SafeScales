@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:safe_scales/models/dragon_placement.dart';
 import 'package:safe_scales/models/sticker_item_model.dart';
 import 'package:safe_scales/services/dragon_decoration_service.dart';
 import 'package:safe_scales/services/user_state_service.dart';
@@ -35,6 +36,10 @@ class DragonDecorationProvider extends ChangeNotifier {
   Future<void> _saveChain = Future<void>.value();
   int _saveGeneration = 0;
 
+  /// Saved dragon placement; null means the default (centered, scale 1).
+  DragonPlacement? _dragonPlacement;
+  Future<void> _placementSaveChain = Future<void>.value();
+
   DragonDecorationProvider({
     DragonDecorationService? service,
     UserStateService? userStateService,
@@ -49,6 +54,7 @@ class DragonDecorationProvider extends ChangeNotifier {
   String? get error => _error;
   bool get isInitialized => _isInitialized;
 
+  DragonPlacement? get dragonPlacement => _dragonPlacement;
   List<StickerItem> get placedStickers => _placedStickers;
   String? get selectedStickerId => _selectedStickerId;
   List<Item> get userItems => _userItems;
@@ -108,6 +114,7 @@ class DragonDecorationProvider extends ChangeNotifier {
 
   void _clearData() {
     _placedStickers = [];
+    _dragonPlacement = null;
     _selectedStickerId = null;
     _userItems = [];
     _userEnvironments = [];
@@ -137,6 +144,7 @@ class DragonDecorationProvider extends ChangeNotifier {
 
       final hasSavedDecoration = await _loadDragonDecoration();
       final hasSavedEnvironment = await _loadCurrentDragonEnvironment();
+      await _loadDragonPlacement();
 
       if (!hasSavedDecoration) {
         await _applyDefaultItem(defaultItemId, defaultStickerPosition);
@@ -345,6 +353,53 @@ class DragonDecorationProvider extends ChangeNotifier {
     _placedStickers = result.stickers;
     notifyListeners();
     return result.hasSavedSelection;
+  }
+
+  // === DRAGON PLACEMENT ===
+  Future<void> _loadDragonPlacement() async {
+    _dragonPlacement = null;
+    final user = _userStateService.currentUser;
+    if (user == null) return;
+    _dragonPlacement = await _service.loadDragonPlacement(
+      userId: user.id,
+      dragonId: _currentDragonId,
+    );
+  }
+
+  /// Update the in-memory placement during a gesture (no network call).
+  void updateDragonPlacement(DragonPlacement placement) {
+    if (_dragonPlacement == placement) return;
+    _dragonPlacement = placement;
+    notifyListeners();
+  }
+
+  /// Persist the current placement (call when a gesture ends).
+  Future<void> persistDragonPlacement() => _saveDragonPlacement();
+
+  /// Reset the dragon to the default placement and persist that.
+  Future<void> resetDragonPlacement() async {
+    _dragonPlacement = null;
+    notifyListeners();
+    await _saveDragonPlacement();
+  }
+
+  Future<void> _saveDragonPlacement() {
+    final user = _userStateService.currentUser;
+    final dragonId = _currentDragonId;
+    if (user == null || dragonId.isEmpty) return Future<void>.value();
+    final placement = _dragonPlacement;
+    _placementSaveChain = _placementSaveChain.then((_) async {
+      try {
+        await _service.saveDragonPlacement(
+          userId: user.id,
+          dragonId: dragonId,
+          placement: placement,
+        );
+      } catch (e) {
+        debugPrint('Error saving dragon placement: $e');
+      }
+    });
+    return _placementSaveChain;
   }
 
   // === STICKER MANAGEMENT ===

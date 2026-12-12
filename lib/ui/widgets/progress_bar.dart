@@ -196,7 +196,11 @@ class _CheckpointProgressMarker extends StatelessWidget {
         ),
         child:
             isComplete
-                ? const Icon(Icons.check, size: 12, color: Colors.white)
+                ? Icon(
+                  Icons.check,
+                  size: 12,
+                  color: Theme.of(context).colorScheme.onPrimary,
+                )
                 : null,
       ),
     );

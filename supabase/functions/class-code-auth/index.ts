@@ -127,6 +127,11 @@ Deno.serve(async (req: Request) => {
       .replace(/\x1B\[[0-9;]*[a-zA-Z]/g, "")
       .trim();
     const username = String(body.username ?? "").trim();
+    // Explicit mode from the app: "create" | "signin".
+    // If omitted (older clients), keep the previous auto create-or-join behavior.
+    const modeRaw = String(body.mode ?? "").trim().toLowerCase();
+    const mode =
+      modeRaw === "signin" || modeRaw === "create" ? modeRaw : null;
 
     if (!classCode || !username) {
       return jsonResponse(
@@ -182,6 +187,27 @@ Deno.serve(async (req: Request) => {
     let profile = alreadyInClass ?? candidates[0] ?? null;
     let isNewJoin = false;
     let isWelcomeBack = false;
+
+    // Explicit create vs sign-in so a mistyped username cannot silently
+    // create a new account (or sign into the wrong one).
+    if (mode === "create" && profile) {
+      return jsonResponse(
+        {
+          error:
+            "That username is already taken. Sign in instead, or choose a different username.",
+        },
+        409,
+      );
+    }
+    if (mode === "signin" && !profile) {
+      return jsonResponse(
+        {
+          error:
+            "No account found with that username. Check the spelling, or create an account.",
+        },
+        404,
+      );
+    }
 
     if (profile) {
       const joined = [...(profile.joined_classes ?? [])].map(String);

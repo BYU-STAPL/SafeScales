@@ -1,11 +1,10 @@
 import 'package:flutter/cupertino.dart';
+import '../services/tts_speech_rate.dart';
 import '../services/user_state_service.dart';
 import '../themes/app_theme.dart';
 
 class ThemeNotifier extends ChangeNotifier {
-  static const double _defaultReadingSpeed = 1.1;
-  static const double _minReadingSpeed = 0.9;
-  static const double _maxReadingSpeed = 1.2;
+  static const double _defaultReadingSpeed = TtsSpeechRate.defaultOption;
 
   bool _isDarkMode = false;
   double _fontSize = 1.0;
@@ -53,7 +52,7 @@ class ThemeNotifier extends ChangeNotifier {
   }
 
   double _normalizeReadingSpeed(double speed) {
-    return speed.clamp(_minReadingSpeed, _maxReadingSpeed);
+    return TtsSpeechRate.snapToNearestOption(speed);
   }
 
   // Update reading speed
@@ -89,11 +88,9 @@ class ThemeNotifier extends ChangeNotifier {
           (settings['readingFontSize'] != null)
               ? (settings['readingFontSize'] as num).toDouble()
               : 1.0;
-      _readingSpeed =
-          (settings['readingSpeed'] != null)
-              ? (settings['readingSpeed'] as num).toDouble()
-              : _defaultReadingSpeed;
-      _readingSpeed = _normalizeReadingSpeed(_readingSpeed);
+      // Saved values that are not one of the current options (e.g. the old
+      // 0.9-1.2 scale) reset to the default.
+      _readingSpeed = TtsSpeechRate.migrateSavedSpeed(settings['readingSpeed']);
 
       // Load theme type
       if (settings['themeType'] != null) {

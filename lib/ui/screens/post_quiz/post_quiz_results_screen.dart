@@ -140,144 +140,152 @@ class _PostQuizResultScreenState extends State<PostQuizResultScreen> {
             ? theme.colorScheme.orange
             : theme.colorScheme.red;
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text('Results'),
-        elevation: 0,
-        backgroundColor: Colors.transparent,
-      ),
-      body: SafeArea(
-        child: SingleChildScrollView(
-          child: Padding(
-            padding: EdgeInsets.symmetric(horizontal: 24),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                // Score Card
-                Container(
-                  margin: EdgeInsets.only(top: 20),
-                  padding: EdgeInsets.all(24),
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: [
-                        readinessColor.withValues(alpha: 0.1),
-                        readinessColor.withValues(alpha: 0.05),
-                      ],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (bool didPop, dynamic result) {
+        if (didPop) return;
+        Navigator.pop(context, true);
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text('Results'),
+          elevation: 0,
+          backgroundColor: Colors.transparent,
+        ),
+        body: SafeArea(
+          child: SingleChildScrollView(
+            child: Padding(
+              padding: EdgeInsets.symmetric(horizontal: 24),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  // Score Card
+                  Container(
+                    margin: EdgeInsets.only(top: 20),
+                    padding: EdgeInsets.all(24),
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        colors: [
+                          readinessColor.withValues(alpha: 0.1),
+                          readinessColor.withValues(alpha: 0.05),
+                        ],
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                      ),
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(
+                        color: readinessColor.withValues(alpha: 0.2),
+                        width: 1,
+                      ),
                     ),
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(
-                      color: readinessColor.withValues(alpha: 0.2),
-                      width: 1,
-                    ),
-                  ),
-                  child: Column(
-                    children: [
-                      Text(
-                        'Quiz Score',
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          color: readinessColor,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      SizedBox(height: 8),
-                      Text(
-                        '$score%',
-                        style: TextStyle(
-                          fontSize: 48 * AppTheme.fontSizeScale,
-                          fontWeight: FontWeight.bold,
-                          color: theme.colorScheme.onSurface,
-                        ),
-                      ),
-                      SizedBox(height: 4),
-                      Text(
-                        '$correctAnswers out of $totalQuestions',
-                        style: TextStyle(
-                          fontSize: 18 * AppTheme.fontSizeScale,
-                          fontWeight: FontWeight.w400,
-                          color: theme.colorScheme.onSurface,
-                        ),
-                      ),
-                      SizedBox(height: 12),
-                      Container(
-                        padding: EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 8,
-                        ),
-                        decoration: BoxDecoration(
-                          color: readinessColor.withValues(alpha: 0.1),
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: Text(
-                          readinessLevel,
-                          style: TextStyle(
-                            fontSize: 18 * AppTheme.fontSizeScale,
-                            fontWeight: FontWeight.w600,
+                    child: Column(
+                      children: [
+                        Text(
+                          'Quiz Score',
+                          style: theme.textTheme.titleMedium?.copyWith(
                             color: readinessColor,
+                            fontWeight: FontWeight.bold,
                           ),
                         ),
-                      ),
-                    ],
-                  ),
-                ),
-
-                SizedBox(height: 32),
-
-                // Next Button
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton(
-                    onPressed: () async {
-                      final navigator = Navigator.of(context);
-                      final result = await navigator.push(
-                        MaterialPageRoute(
-                          builder:
-                              (context) => PostQuizActionsScreen(
-                                moduleId: widget.moduleId,
-                                score: score,
-                                correctAnswers: correctAnswers,
-                                totalQuestions: totalQuestions,
-                                passingScore: widget.questionSet.passingScore,
-                                handleAction: _handleQuizAction,
-                              ),
+                        SizedBox(height: 8),
+                        Text(
+                          '$score%',
+                          style: TextStyle(
+                            fontSize: 48 * AppTheme.fontSizeScale,
+                            fontWeight: FontWeight.bold,
+                            color: theme.colorScheme.onSurface,
+                          ),
                         ),
-                      );
-
-                      if (!mounted) return;
-
-                      // Handle the returned action
-                      if (result is QuizAction) {
-                        await _handleQuizAction(result);
-                        if (!mounted) return;
-                      } else if (result == true) {
-                        navigator.pop(true);
-                      }
-                    },
-                    style: ElevatedButton.styleFrom(
-                      padding: EdgeInsets.symmetric(vertical: 16),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
+                        SizedBox(height: 4),
+                        Text(
+                          '$correctAnswers out of $totalQuestions',
+                          style: TextStyle(
+                            fontSize: 18 * AppTheme.fontSizeScale,
+                            fontWeight: FontWeight.w400,
+                            color: theme.colorScheme.onSurface,
+                          ),
+                        ),
+                        SizedBox(height: 12),
+                        Container(
+                          padding: EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 8,
+                          ),
+                          decoration: BoxDecoration(
+                            color: readinessColor.withValues(alpha: 0.1),
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Text(
+                            readinessLevel,
+                            style: TextStyle(
+                              fontSize: 18 * AppTheme.fontSizeScale,
+                              fontWeight: FontWeight.w600,
+                              color: readinessColor,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                    child: Text(
-                      'Continue',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w600,
-                        color: Theme.of(context).colorScheme.onPrimary,
+                  ),
+
+                  SizedBox(height: 32),
+
+                  // Next Button
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton(
+                      onPressed: () async {
+                        final navigator = Navigator.of(context);
+                        final result = await navigator.push(
+                          MaterialPageRoute(
+                            builder:
+                                (context) => PostQuizActionsScreen(
+                                  moduleId: widget.moduleId,
+                                  score: score,
+                                  correctAnswers: correctAnswers,
+                                  totalQuestions: totalQuestions,
+                                  passingScore: widget.questionSet.passingScore,
+                                  handleAction: _handleQuizAction,
+                                ),
+                          ),
+                        );
+
+                        if (!mounted) return;
+
+                        // Handle the returned action
+                        if (result is QuizAction) {
+                          await _handleQuizAction(result);
+                          if (!mounted) return;
+                        } else if (result == true) {
+                          navigator.pop(true);
+                        }
+                      },
+                      style: ElevatedButton.styleFrom(
+                        padding: EdgeInsets.symmetric(vertical: 16),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      child: Text(
+                        'Continue',
+                        style: AppTheme.buttonLabelTextStyle(
+                          Theme.of(context).colorScheme,
+                        ).copyWith(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ),
                   ),
-                ),
 
-                SizedBox(height: 30),
+                  SizedBox(height: 30),
 
-                PostQuizSummary(
-                  questionSet: widget.questionSet,
-                  userAnswers: widget.userAnswers,
-                ),
-              ],
+                  PostQuizSummary(
+                    questionSet: widget.questionSet,
+                    userAnswers: widget.userAnswers,
+                  ),
+                ],
+              ),
             ),
           ),
         ),

@@ -18,6 +18,20 @@ class ReadingResultScreen extends StatefulWidget {
 class _ReadingResultScreenState extends State<ReadingResultScreen> {
   bool _isNavigating = false;
 
+  @override
+  void initState() {
+    super.initState();
+    // Record the teen-stage unlock as soon as the results are shown, instead
+    // of only when the student taps a button.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      Provider.of<DragonProvider>(
+        context,
+        listen: false,
+      ).updateDragonPhases(widget.moduleId);
+    });
+  }
+
   Future<void> _playWithDragon() async {
     if (_isNavigating || !mounted) return;
     _isNavigating = true;
@@ -82,18 +96,11 @@ class _ReadingResultScreenState extends State<ReadingResultScreen> {
           ),
         ),
         const SizedBox(height: 20),
-        Consumer<DragonProvider>(
-          builder: (context, dragonProvider, child) {
-            final dragon = dragonProvider.getDragonByModuleId(widget.moduleId);
-            return DragonImageWidget(
-              moduleId: widget.moduleId,
-              phase:
-                  dragon == null
-                      ? null
-                      : dragonProvider.getUserPreferredPhase(dragon.id),
-              size: 200,
-            );
-          },
+        DragonImageWidget(
+          moduleId: widget.moduleId,
+          // Reading completion unlocks the teen stage (stage2).
+          phase: 'stage2',
+          size: 200,
         ),
       ],
     );
@@ -110,15 +117,14 @@ class _ReadingResultScreenState extends State<ReadingResultScreen> {
           child: ElevatedButton(
             onPressed: _isNavigating ? null : _playWithDragon,
             style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.green,
-              foregroundColor: Colors.white,
+              backgroundColor: theme.colorScheme.success,
+              foregroundColor: theme.colorScheme.onSuccess,
               padding: const EdgeInsets.symmetric(vertical: 16),
               shape: RoundedRectangleBorder(borderRadius: buttonRadius),
             ),
             child: Text(
               'PLAY WITH DRAGON',
-              style: theme.textTheme.labelMedium?.copyWith(
-                color: Colors.white,
+              style: AppTheme.buttonLabelTextStyle(theme.colorScheme).copyWith(
                 fontWeight: FontWeight.w700,
                 letterSpacing: 0.6,
               ),
@@ -162,8 +168,7 @@ class _ReadingResultScreenState extends State<ReadingResultScreen> {
             ),
             child: Text(
               'RETURN TO LESSON',
-              style: theme.textTheme.labelMedium?.copyWith(
-                color: theme.colorScheme.primary,
+              style: AppTheme.buttonLabelTextStyle(theme.colorScheme).copyWith(
                 fontWeight: FontWeight.w700,
                 letterSpacing: 0.6,
               ),

@@ -30,33 +30,64 @@ class DragonImageWidget extends StatelessWidget {
           dragon = dragonProvider.getDragonById(dragonId!);
         }
 
-        String imageUrl = 'assets/images/other/QuestionMark.png';
+        const fallbackAsset = 'assets/images/other/QuestionMark.png';
+        String imageUrl = fallbackAsset;
+        String gifUrl = '';
         if (dragon != null) {
-          imageUrl = dragonProvider.getDragonImageUrl(
+          final resolvedPhase =
+              phase ?? dragonProvider.getDragonHighestPhase(dragon.id);
+          final resolved = dragonProvider.getDragonImageUrl(
             dragon.id,
-            forPhase: phase ?? dragonProvider.getDragonHighestPhase(dragon.id),
+            forPhase: resolvedPhase,
+          );
+          if (resolved.isNotEmpty) {
+            imageUrl = resolved;
+          }
+          gifUrl = dragonProvider.getDragonGifUrl(
+            dragon.id,
+            forPhase: resolvedPhase,
           );
         }
 
-        Widget imageWidget = Image.asset(imageUrl, width: size, height: size);
+        final staticImage = _buildStaticImage(imageUrl, fallbackAsset);
 
-        if (imageUrl.startsWith('http')) {
-          imageWidget = Image.network(
-            imageUrl,
-            width: size,
-            height: size,
-            errorBuilder: (context, error, stackTrace) {
-              return Image.asset(
-                'assets/images/other/QuestionMark.png',
-                width: size,
-                height: size,
-              );
-            },
-          );
+        // Respect the platform "reduce motion" setting by keeping the static
+        // image whenever the user has asked for fewer animations.
+        final reduceMotion = MediaQuery.maybeDisableAnimationsOf(context);
+        if (gifUrl.isEmpty || reduceMotion == true) {
+          return staticImage;
         }
 
-        return imageWidget;
+        // The static image is shown while the GIF loads and if it fails, so
+        // the widget keeps the same size and never shows an empty box.
+        return Image.network(
+          gifUrl,
+          width: size,
+          height: size,
+          fit: BoxFit.contain,
+          gaplessPlayback: true,
+          loadingBuilder: (context, child, loadingProgress) {
+            if (loadingProgress == null) return child;
+            return staticImage;
+          },
+          errorBuilder: (context, error, stackTrace) => staticImage,
+        );
       },
     );
+  }
+
+  Widget _buildStaticImage(String imageUrl, String fallbackAsset) {
+    if (imageUrl.startsWith('http')) {
+      return Image.network(
+        imageUrl,
+        width: size,
+        height: size,
+        errorBuilder: (context, error, stackTrace) {
+          return Image.asset(fallbackAsset, width: size, height: size);
+        },
+      );
+    }
+
+    return Image.asset(imageUrl, width: size, height: size);
   }
 }

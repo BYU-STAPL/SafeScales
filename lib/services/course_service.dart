@@ -476,12 +476,7 @@ class CourseService {
     return fallback;
   }
 
-  int? _asAnswerIndex(dynamic value) {
-    if (value is int) return value;
-    if (value is num) return value.toInt();
-    if (value is String) return int.tryParse(value.trim());
-    return null;
-  }
+  int? _asAnswerIndex(dynamic value) => parseAnswerIndex(value);
 
   /// Parse responses from dynamic data without throwing on bad entries.
   List<List<int>> _parseResponses(dynamic answers) {
@@ -599,31 +594,26 @@ class CourseService {
       return null; // Skip questions with empty questionText
     }
 
-    final List<String> choices = List<String>.from(
-      questionData['choices'] ?? [],
-    );
-
-    List<String> filteredList = choices.where((s) => s.isNotEmpty).toList();
-
-    // Skip questions with no valid options
-    if (filteredList.isEmpty) {
-      return null;
-    }
-
-    final int? correctIndex = _asAnswerIndex(questionData['answer']);
-    if (correctIndex == null ||
-        correctIndex < 0 ||
-        correctIndex >= filteredList.length) {
+    // Any number of choices is supported. Skip questions whose choices or
+    // answer are unusable.
+    final ParsedChoices parsed;
+    try {
+      parsed = ParsedChoices.parse(
+        questionData['choices'],
+        questionData['answer'],
+      );
+    } on ChoicesFormatException {
       return null;
     }
 
     final explanation =
         (questionData['explanation'] ?? '').toString().trim();
-    return Question.singleAnswer(
+    return Question(
       id: '',
       questionText: questionText,
-      options: filteredList,
-      correctAnswerIndex: correctIndex,
+      options: parsed.options,
+      correctAnswerIndices: parsed.correctIndices,
+      isMultipleAnswer: parsed.isMultipleAnswer,
       explanation: explanation,
     );
   }
@@ -694,9 +684,10 @@ class CourseService {
         questions: [],
       );
     }
-    // Incomplete banks are omitted from the Review tab rather than failing
-    // the entire course load (dashboard drafts often have fewer than five).
-    if (reviewSetQuestions is! List || reviewSetQuestions.length < 5) {
+    // Non-list payloads are omitted from the Review tab rather than failing
+    // the entire course load. Pools smaller than kReviewSetLength are valid:
+    // the review set then uses every available question.
+    if (reviewSetQuestions is! List || reviewSetQuestions.isEmpty) {
       return QuestionSet.review(
         id: 'rev_$moduleId',
         title: '$title Review',
@@ -729,42 +720,25 @@ class CourseService {
           'Review set for module $moduleId contains a question without choices',
         );
       }
-      final options =
-          rawChoices
-              .map((choice) => choice.toString())
-              .where((choice) => choice.isNotEmpty)
-              .toList();
-
-      if (options.isEmpty) {
+      final ParsedChoices parsed;
+      try {
+        parsed = ParsedChoices.parse(rawChoices, q['answer']);
+      } on ChoicesFormatException catch (e) {
         throw CourseServiceException(
-          'Review set for module $moduleId contains a question without choices',
-        );
-      }
-
-      final dynamic answerRaw = q['answer'];
-      final int? correctIndex;
-      if (answerRaw is int) {
-        correctIndex = answerRaw;
-      } else if (answerRaw is String) {
-        correctIndex = int.tryParse(answerRaw);
-      } else {
-        correctIndex = null;
-      }
-      if (correctIndex == null ||
-          correctIndex < 0 ||
-          correctIndex >= options.length) {
-        throw CourseServiceException(
-          'Review set for module $moduleId contains an invalid answer index',
+          e.error == ChoicesError.noChoices
+              ? 'Review set for module $moduleId contains a question without choices'
+              : 'Review set for module $moduleId contains an invalid answer index',
         );
       }
 
       final explanation = (q['explanation'] ?? '').toString().trim();
       questions.add(
-        Question.singleAnswer(
+        Question(
           id: '${moduleId}_review_$i',
           questionText: questionText,
-          options: options,
-          correctAnswerIndex: correctIndex,
+          options: parsed.options,
+          correctAnswerIndices: parsed.correctIndices,
+          isMultipleAnswer: parsed.isMultipleAnswer,
           explanation: explanation,
         ),
       );

@@ -7,99 +7,133 @@ class ShopItemCard extends StatelessWidget {
   final String? image;
   final String name;
   final bool isSelected;
-  final Color highlight;
   final VoidCallback onTap;
 
   const ShopItemCard({
+    super.key,
     this.image,
     required this.name,
     required this.isSelected,
-    required this.highlight,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    ThemeData theme = Theme.of(context);
+    final ThemeData theme = Theme.of(context);
+    final ColorScheme colors = theme.colorScheme;
 
     return Material(
       color: Colors.transparent,
       child: InkWell(
-        borderRadius: BorderRadius.circular(15),
+        borderRadius: BorderRadius.circular(16),
         onTap: onTap,
-        child: Container(
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          curve: Curves.easeOut,
           decoration: BoxDecoration(
             color:
-                isSelected ? highlight : theme.colorScheme.surfaceContainerHigh,
-            borderRadius: BorderRadius.circular(12),
+                isSelected
+                    ? colors.primaryContainer.withValues(alpha: 0.55)
+                    : colors.surfaceBright,
+            borderRadius: BorderRadius.circular(16),
             border: Border.all(
-              color: theme.colorScheme.onSurfaceVariant.withValues(
-                alpha: 0.2,
-              ), //isOwned ? green : theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.2,),
-              width: 1.2, //isOwned ? 2 : 1.2,
+              color:
+                  isSelected
+                      ? colors.primary
+                      : colors.outlineVariant.withValues(alpha: 0.75),
+              width: isSelected ? 2 : 1.2,
             ),
             boxShadow: [
               BoxShadow(
-                color: theme.colorScheme.shadow.withValues(alpha: 0.04),
-                blurRadius: 8,
+                color: colors.shadow.withValues(
+                  alpha: isSelected ? 0.08 : 0.04,
+                ),
+                blurRadius: isSelected ? 12 : 8,
                 offset: const Offset(0, 4),
               ),
             ],
           ),
-          padding: const EdgeInsets.all(12),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Stack(
+          padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final labelFontSize =
+                  (constraints.maxWidth * 0.095).clamp(13.0, 17.0) *
+                  AppTheme.fontSizeScale;
+              final labelHeight = labelFontSize * 2.4;
+
+              return Column(
                 children: [
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(10),
-                    child:
-                        image != null
-                            ? Image.network(
-                              image!,
-                              width: 60 * AppTheme.fontSizeScale,
-                              height: 60 * AppTheme.fontSizeScale,
-                              fit: BoxFit.contain,
-                              errorBuilder: (context, error, stackTrace) {
-                                return Container(
-                                  width: 60 * AppTheme.fontSizeScale,
-                                  height: 60 * AppTheme.fontSizeScale,
-                                  color: theme.colorScheme.surface,
-                                  child: Icon(
-                                    Icons.shopping_bag,
-                                    size: 32 * AppTheme.fontSizeScale,
-                                    color: theme.colorScheme.onSurface,
-                                  ),
-                                );
-                              },
-                            )
-                            : Container(
-                              width: 60 * AppTheme.fontSizeScale,
-                              height: 60 * AppTheme.fontSizeScale,
-                              color: theme.colorScheme.surface,
-                              child: Icon(
-                                Icons.shopping_bag,
-                                size: 32 * AppTheme.fontSizeScale,
-                                color: theme.colorScheme.onSurface,
-                              ),
-                            ),
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(4, 2, 4, 10),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(12),
+                        child: ColoredBox(
+                          color: colors.surfaceContainerLow.withValues(
+                            alpha: 0.65,
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.all(8),
+                            child:
+                                image != null
+                                    ? Image.network(
+                                      image!,
+                                      fit: BoxFit.contain,
+                                      width: double.infinity,
+                                      height: double.infinity,
+                                      errorBuilder:
+                                          (context, error, stackTrace) {
+                                        return _fallbackIcon(
+                                          theme,
+                                          constraints,
+                                        );
+                                      },
+                                    )
+                                    : _fallbackIcon(theme, constraints),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  SizedBox(
+                    height: labelHeight,
+                    width: double.infinity,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        name.toTitleCase(),
+                        style: theme.textTheme.headlineSmall?.copyWith(
+                          fontSize: labelFontSize,
+                          color:
+                              isSelected
+                                  ? colors.onPrimaryContainer
+                                  : colors.onSurface,
+                          fontWeight: FontWeight.w600,
+                        ),
+                        textAlign: TextAlign.center,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
                   ),
                 ],
-              ),
-              const SizedBox(height: 10),
-              Text(
-                name.toTitleCase(),
-                style: theme.textTheme.headlineSmall?.copyWith(
-                  fontSize: 13 * AppTheme.fontSizeScale,
-                ),
-                textAlign: TextAlign.center,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ],
+              );
+            },
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _fallbackIcon(ThemeData theme, BoxConstraints constraints) {
+    final size =
+        (constraints.maxWidth * 0.35).clamp(28.0, 48.0) *
+        AppTheme.fontSizeScale;
+    return Center(
+      child: Icon(
+        Icons.shopping_bag_outlined,
+        size: size,
+        color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.7),
       ),
     );
   }

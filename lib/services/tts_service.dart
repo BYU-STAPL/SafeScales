@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:flutter/foundation.dart';
+import 'tts_speech_rate.dart';
 
 enum TtsState { playing, paused, stopped }
 
@@ -13,7 +16,9 @@ class TtsService extends ChangeNotifier {
   String? _currentText;
   String? _originalText; // Store original text before cleaning
   int? _currentPageIndex;
-  double _currentSpeechRate = 1.1; // Default speed
+  /// UI multiplier (see [TtsSpeechRate.options]); mapped to the engine rate by
+  /// [TtsSpeechRate.toEngineRate].
+  double _currentSpeechRate = TtsSpeechRate.defaultOption;
 
   // Word position tracking for scrubbing
   int? _currentWordStart;
@@ -24,7 +29,21 @@ class TtsService extends ChangeNotifier {
   bool _isSeeking = false; // True during seek (keeps progress bar visible)
   void Function(int? start, int? end)? onPositionChanged;
 
+  // Raw text of the current read-aloud request, kept across seeks and speed
+  // restarts so a VoiceButton can tell whether the active speech is its own.
+  String? _sourceText;
+  // Incremented by every speak/stop so a stale async speak() can bail out
+  // instead of overlapping with a newer request.
+  int _speakToken = 0;
+  Future<void>? _initFuture;
+  int _errorCount = 0;
+
   // Getters
+  /// Raw text most recently passed to [speak] by a caller (null when stopped).
+  String? get sourceText => _sourceText;
+
+  /// Increments whenever the engine reports an error or speaking fails.
+  int get errorCount => _errorCount;
   TtsState get state => _state;
   bool get isSeeking => _isSeeking;
   String? get currentText => _currentText;
@@ -37,8 +56,36 @@ class TtsService extends ChangeNotifier {
   bool get isPaused => _state == TtsState.paused;
   bool get isStopped => _state == TtsState.stopped;
 
-  Future<void> initialize() async {
+  /// Safe to call from every screen: the engine is configured only once and
+  /// concurrent callers share the same future.
+  Future<void> initialize() => _initFuture ??= _initializeEngine();
+
+  Future<void> _initializeEngine() async {
     try {
+      // Android: make stop() clear the plugin's "speaking" flag immediately.
+      // Without this a speak() right after stop() is silently dropped until
+      // the engine's async onStop callback arrives.
+      // These are optional platform tweaks; a failure must not prevent the
+      // handlers below from being registered.
+      try {
+        await _flutterTts.awaitSpeakCompletion(true);
+
+        // iOS: play through the speaker even with the silent switch on.
+        if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
+          await _flutterTts.setIosAudioCategory(
+            IosTextToSpeechAudioCategory.playback,
+            [
+              IosTextToSpeechAudioCategoryOptions.allowBluetooth,
+              IosTextToSpeechAudioCategoryOptions.allowBluetoothA2DP,
+              IosTextToSpeechAudioCategoryOptions.mixWithOthers,
+            ],
+            IosTextToSpeechAudioMode.spokenAudio,
+          );
+        }
+      } catch (e) {
+        debugPrint('TTS platform setup skipped: $e');
+      }
+
       // Set language
       await _flutterTts.setLanguage("en-US");
 
@@ -55,6 +102,7 @@ class TtsService extends ChangeNotifier {
         _state = TtsState.stopped;
         _currentText = null;
         _originalText = null;
+        _sourceText = null;
         _currentPageIndex = null;
         _currentWordStart = null;
         _currentWordEnd = null;
@@ -67,6 +115,11 @@ class TtsService extends ChangeNotifier {
       _flutterTts.setErrorHandler((msg) {
         debugPrint('TTS Error: $msg');
         _state = TtsState.stopped;
+        _currentText = null;
+        _originalText = null;
+        _sourceText = null;
+        _currentPageIndex = null;
+        _errorCount++;
         notifyListeners();
       });
 
@@ -94,17 +147,33 @@ class TtsService extends ChangeNotifier {
 
   Future<void> speak(String text, {int? pageIndex, int? seekOffset}) async {
     try {
+      // Engine must be configured (handlers, language, voice) before speaking.
+      await initialize();
+
+      // A seek keeps the original request as the source of this speech.
+      final isSeek = seekOffset != null && seekOffset > 0;
+      final source = isSeek ? (_sourceText ?? text) : text;
+
       // Stop any current speech
       await stop();
+      final token = ++_speakToken;
 
       // Ensure speech rate is applied before speaking
-      await _flutterTts.setSpeechRate(_currentSpeechRate);
+      await _flutterTts.setSpeechRate(_toEngineRate(_currentSpeechRate));
 
       // Clean and enhance the text for more natural speech
       String cleanText = _enhanceTextForNaturalSpeech(text);
+      if (cleanText.isEmpty) {
+        return;
+      }
 
-      // Store original text for position mapping
-      _originalText = text;
+      // Another speak() or stop() arrived while we were awaiting the engine.
+      if (token != _speakToken) return;
+
+      // Store original text for position mapping (the full request, even when
+      // seeking, so repeated seeks keep using absolute positions).
+      _originalText = isSeek ? source : text;
+      _sourceText = source;
 
       // Reset position tracking
       _currentWordStart = null;
@@ -123,12 +192,28 @@ class TtsService extends ChangeNotifier {
       _state = TtsState.playing;
       notifyListeners();
 
-      await _flutterTts.speak(cleanText);
+      // With awaitSpeakCompletion(true) the plugin only resolves this future
+      // when speech ends (or is stopped), so do not block callers on it.
+      unawaited(
+        _flutterTts.speak(cleanText).catchError((Object e) {
+          if (token == _speakToken) _handleSpeakFailure(e);
+          return null;
+        }),
+      );
     } catch (e) {
-      debugPrint('Error speaking text: $e');
-      _state = TtsState.stopped;
-      notifyListeners();
+      _handleSpeakFailure(e);
     }
+  }
+
+  void _handleSpeakFailure(Object error) {
+    debugPrint('Error speaking text: $error');
+    _state = TtsState.stopped;
+    _currentText = null;
+    _originalText = null;
+    _sourceText = null;
+    _currentPageIndex = null;
+    _errorCount++;
+    notifyListeners();
   }
 
   Future<void> pause() async {
@@ -147,22 +232,32 @@ class TtsService extends ChangeNotifier {
     try {
       if (_state == TtsState.paused) {
         // Ensure speech rate is applied before resuming
-        await _flutterTts.setSpeechRate(_currentSpeechRate);
-        await _flutterTts.speak(_currentText ?? '');
+        await _flutterTts.setSpeechRate(_toEngineRate(_currentSpeechRate));
+        final token = _speakToken;
         _state = TtsState.playing;
         notifyListeners();
+        // Do not await: with awaitSpeakCompletion(true) this future only
+        // resolves when speech ends.
+        unawaited(
+          _flutterTts.speak(_currentText ?? '').catchError((Object e) {
+            if (token == _speakToken) _handleSpeakFailure(e);
+            return null;
+          }),
+        );
       }
     } catch (e) {
-      debugPrint('Error resuming TTS: $e');
+      _handleSpeakFailure(e);
     }
   }
 
   Future<void> stop() async {
+    _speakToken++;
     try {
       await _flutterTts.stop();
       _state = TtsState.stopped;
       _currentText = null;
       _originalText = null;
+      _sourceText = null;
       _currentPageIndex = null;
       _currentWordStart = null;
       _currentWordEnd = null;
@@ -175,27 +270,43 @@ class TtsService extends ChangeNotifier {
     }
   }
 
+  /// Converts a UI speed multiplier to the flutter_tts engine rate.
+  static double _toEngineRate(double uiRate) =>
+      TtsSpeechRate.toEngineRate(uiRate);
+
   Future<void> setSpeechRate(double rate) async {
     try {
-      final clampedRate = rate.clamp(0.0, 2.0);
+      final clampedRate = rate.clamp(
+        TtsSpeechRate.minOption,
+        TtsSpeechRate.maxOption,
+      );
+      // Re-applying the current rate (every VoiceButton does this on mount)
+      // must not interrupt speech that is already in progress.
+      if (clampedRate == _currentSpeechRate) return;
       _currentSpeechRate = clampedRate;
+      final engineRate = _toEngineRate(clampedRate);
 
       // If TTS is currently playing, we need to stop and restart with new rate
       // This ensures speed changes apply immediately
       final wasPlaying = _state == TtsState.playing;
       final wasPaused = _state == TtsState.paused;
-      final textToRestart = wasPlaying || wasPaused ? _currentText : null;
+      final textToRestart =
+          wasPlaying || wasPaused ? (_sourceText ?? _currentText) : null;
+      // stop() clears the page index, so keep it for the restart.
+      final pageToRestart = _currentPageIndex;
 
       if (wasPlaying || wasPaused) {
         await stop();
       }
 
-      await _flutterTts.setSpeechRate(clampedRate);
-      debugPrint('TTS Speech rate set to: $clampedRate');
+      await _flutterTts.setSpeechRate(engineRate);
+      debugPrint(
+        'TTS Speech rate set to UI $clampedRate (engine $engineRate)',
+      );
 
       // Restart speech with new rate if it was playing
       if (wasPlaying && textToRestart != null) {
-        await speak(textToRestart, pageIndex: _currentPageIndex);
+        await speak(textToRestart, pageIndex: pageToRestart);
       }
     } catch (e) {
       debugPrint('Error setting speech rate: $e');
@@ -248,13 +359,13 @@ class TtsService extends ChangeNotifier {
 
   Future<List<Map<String, String>>> getEnhancedVoices() async {
     try {
-      final voices = await getAvailableVoices();
+      final voices = (await getAvailableVoices()).where(_isUsableEnglishVoice);
       final enhancedVoices =
           voices.where((voice) {
             final name = voice['name']?.toLowerCase() ?? '';
-            final locale = voice['locale']?.toLowerCase() ?? '';
 
-            // Look for enhanced, neural, or premium voices
+            // Look for enhanced, neural, or premium voices (English only; the
+            // old filter also matched any locale containing "en")
             return name.contains('enhanced') ||
                 name.contains('neural') ||
                 name.contains('premium') ||
@@ -262,14 +373,39 @@ class TtsService extends ChangeNotifier {
                 name.contains('wave') ||
                 name.contains('siri') ||
                 name.contains('alex') ||
-                locale.contains('en');
+                _isEnglishLocale(voice['locale']);
           }).toList();
+
+      // Prefer en-US, matching the language configured in initialize().
+      enhancedVoices.sort((a, b) {
+        int rank(Map<String, String> v) =>
+            _normalizeLocale(v['locale']) == 'en-us' ? 0 : 1;
+        return rank(a).compareTo(rank(b));
+      });
 
       return enhancedVoices;
     } catch (e) {
       debugPrint('Error getting enhanced voices: $e');
       return [];
     }
+  }
+
+  static String _normalizeLocale(String? locale) =>
+      (locale ?? '').toLowerCase().replaceAll('_', '-');
+
+  static bool _isEnglishLocale(String? locale) {
+    final normalized = _normalizeLocale(locale);
+    return normalized == 'en' || normalized.startsWith('en-');
+  }
+
+  /// English voice that can actually speak: Android lists voices that need a
+  /// network connection or are not downloaded, and selecting one makes
+  /// speak() produce no audio.
+  static bool _isUsableEnglishVoice(Map<String, String> voice) {
+    if (!_isEnglishLocale(voice['locale'])) return false;
+    if (voice['network_required'] == '1') return false;
+    final features = voice['features'] ?? '';
+    return !features.contains('notInstalled');
   }
 
   Future<void> setLanguage(String language) async {
@@ -305,11 +441,7 @@ class TtsService extends ChangeNotifier {
       } else {
         // Fallback to any available English voice
         final allVoices = await getAvailableVoices();
-        final englishVoices =
-            allVoices.where((voice) {
-              final locale = voice['locale']?.toLowerCase() ?? '';
-              return locale.contains('en');
-            }).toList();
+        final englishVoices = allVoices.where(_isUsableEnglishVoice).toList();
 
         if (englishVoices.isNotEmpty) {
           await setVoice(englishVoices.first);
@@ -334,10 +466,15 @@ class TtsService extends ChangeNotifier {
     // Remove markdown formatting while preserving natural pauses
     String enhanced = text
         .replaceAll(RegExp(r'!\[[^\]]*\]\s*\([^)]*\)'), ' ') // Images
-        .replaceAll(RegExp(r'\*\*(.*?)\*\*'), r'$1') // Bold
-        .replaceAll(RegExp(r'\*(.*?)\*'), r'$1') // Italic
-        .replaceAll(RegExp(r'`(.*?)`'), r'$1') // Code
-        .replaceAll(RegExp(r'\[(.*?)\]\(.*?\)'), r'$1') // Links
+        // replaceAll does not expand $1 (that printed a literal "$1" instead
+        // of the text), so keep the captured group via replaceAllMapped.
+        .replaceAllMapped(RegExp(r'\*\*(.*?)\*\*'), (m) => m[1] ?? '') // Bold
+        .replaceAllMapped(RegExp(r'\*(.*?)\*'), (m) => m[1] ?? '') // Italic
+        .replaceAllMapped(RegExp(r'`(.*?)`'), (m) => m[1] ?? '') // Code
+        .replaceAllMapped(
+          RegExp(r'\[(.*?)\]\(.*?\)'),
+          (m) => m[1] ?? '',
+        ) // Links
         .replaceAll(RegExp(r'#{1,6}\s*'), '') // Headers
         .replaceAll(RegExp(r'^[-*+]\s*'), '') // List items
         .replaceAll(RegExp(r'^\d+\.\s*'), '') // Numbered lists
@@ -367,11 +504,12 @@ class TtsService extends ChangeNotifier {
             .replaceAll(RegExp(r'\bvs\.\b', caseSensitive: false), 'versus')
             .replaceAll(RegExp(r'\betc\.\b', caseSensitive: false), 'etcetera')
             // Handle numbers for better pronunciation
-            .replaceAll(RegExp(r'\b(\d+)%'), r'\1 percent')
-            .replaceAll(RegExp(r'\b(\d+)st\b'), r'\1 first')
-            .replaceAll(RegExp(r'\b(\d+)nd\b'), r'\1 second')
-            .replaceAll(RegExp(r'\b(\d+)rd\b'), r'\1 third')
-            .replaceAll(RegExp(r'\b(\d+)th\b'), r'\1 th')
+            // (ordinals like 1st/5th are left alone; the engines read them
+            // correctly and the old rewrites printed a literal "\1")
+            .replaceAllMapped(
+              RegExp(r'\b(\d+)%'),
+              (m) => '${m[1]} percent',
+            )
             // Clean up any remaining artifacts
             .replaceAll(RegExp(r'\s+'), ' ')
             .trim();

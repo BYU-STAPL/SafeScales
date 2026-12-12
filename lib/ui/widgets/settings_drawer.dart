@@ -21,12 +21,10 @@ class SettingsDrawer extends StatelessWidget {
   final VoidCallback onHelp;
   final VoidCallback onLogout;
 
-  // String _version = '';
-  //
-  // _getVersionInfo() async {
-  //   PackageInfo packageInfo = await PackageInfo.fromPlatform();
-  //   _version = 'v${packageInfo.version} (${packageInfo.buildNumber})';
-  // }
+  static const String _classEmailSuffix = '@class.safescales.internal';
+
+  bool get _isClassAccount =>
+      email.toLowerCase().endsWith(_classEmailSuffix);
 
   @override
   Widget build(BuildContext context) {
@@ -44,190 +42,200 @@ class SettingsDrawer extends StatelessWidget {
             ),
           ),
           child: SafeArea(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const SizedBox(height: 8),
-                  Text(
-                    username,
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 25,
-                      letterSpacing: 1.1,
-                      color: colorScheme.onSurface,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    email,
-                    style: TextStyle(
-                      color: colorScheme.onSurfaceVariant,
-                      fontSize: 20,
-                    ),
-                  ),
-                  Divider(height: 32, color: colorScheme.outlineVariant),
-
-                  // Color mode toggle
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 5,
-                      vertical: 10,
-                    ),
-                    child: Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(8),
-                          decoration: BoxDecoration(
-                            color: colorScheme.primaryContainer.withValues(
-                              alpha: 0.3,
-                            ),
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: Icon(
-                            themeNotifier.isDarkMode
-                                ? Icons.dark_mode
-                                : Icons.light_mode,
-                            color: colorScheme.primary,
-                            size: 20,
-                          ),
-                        ),
-                        const SizedBox(width: 16),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Appearance',
-                                style: TextStyle(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w600,
-                                  color: colorScheme.onSurface,
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                themeNotifier.isDarkMode
-                                    ? 'Dark theme enabled'
-                                    : 'Light theme enabled',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: colorScheme.onSurfaceVariant,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        Switch.adaptive(
-                          value: themeNotifier.isDarkMode,
-                          onChanged:
-                              (value) => themeNotifier.updateTheme(value),
-                          activeColor: colorScheme.primary,
-                          activeTrackColor: colorScheme.primaryContainer,
-                          inactiveThumbColor: colorScheme.outline,
-                          inactiveTrackColor: colorScheme.surfaceContainerHigh,
-                          materialTapTargetSize:
-                              MaterialTapTargetSize.shrinkWrap,
-                        ),
-                      ],
-                    ),
-                  ),
-
-                  // App Theme Selector
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 5,
-                      vertical: 10,
-                    ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          'App Theme',
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w600,
-                            color: colorScheme.onSurface,
-                          ),
+                        _buildHeader(colorScheme),
+                        Divider(
+                          height: 28,
+                          thickness: 1,
+                          color: colorScheme.outlineVariant,
                         ),
-                        const SizedBox(height: 12),
-                        _buildThemeGrid(context, colorScheme, themeNotifier),
+                        _buildAppearanceRow(colorScheme, themeNotifier),
+                        const SizedBox(height: 20),
+                        _buildThemeSection(
+                          context,
+                          colorScheme,
+                          themeNotifier,
+                        ),
                       ],
                     ),
                   ),
-
-                  const SizedBox(height: 10),
-
-                  // TODO: If we build a tutorial or help resources then we can add these back in
-                  // // Tutorial
-                  // ListTile(
-                  //   contentPadding: EdgeInsets.symmetric(horizontal: 5, vertical: 5),
-                  //   leading: Icon(
-                  //     FontAwesomeIcons.graduationCap,
-                  //     color: colorScheme.primary,
-                  //   ),
-                  //   title: Text(
-                  //     'Tutorial',
-                  //     style: TextStyle(fontSize: 18, color: colorScheme.onSurface),
-                  //   ),
-                  //   onTap: onTutorial,
-                  // ),
-                  // // Help
-                  // ListTile(
-                  //   contentPadding: EdgeInsets.symmetric(horizontal: 5, vertical: 5),
-                  //   leading: Icon(
-                  //     FontAwesomeIcons.circleQuestion,
-                  //     color: colorScheme.primary,
-                  //   ),
-                  //   title: Text(
-                  //     'Help',
-                  //     style: TextStyle(fontSize: 18, color: colorScheme.onSurface),
-                  //   ),
-                  //   onTap: onHelp,
-                  // ),
-                  FutureBuilder<PackageInfo>(
-                    future: PackageInfo.fromPlatform(),
-                    builder: (context, snapshot) {
-                      if (snapshot.hasData) {
-                        return Padding(
-                          padding: EdgeInsets.symmetric(
-                            horizontal: 5,
-                            vertical: 5,
-                          ),
-                          child: Text(
-                            'App Version: ${snapshot.data!.version} + ${snapshot.data!.buildNumber}',
-                            style: Theme.of(context).textTheme.labelLarge,
-                            textAlign: TextAlign.center,
-                          ),
-                        );
-                      }
-                      return SizedBox.shrink();
-                    },
-                  ),
-
-                  // Logout
-                  ListTile(
-                    contentPadding: EdgeInsets.symmetric(
-                      horizontal: 5,
-                      vertical: 5,
-                    ),
-                    leading: FaIcon(
-                      FontAwesomeIcons.rightFromBracket,
-                      color: colorScheme.error,
-                    ),
-                    title: Text(
-                      'Logout',
-                      style: TextStyle(fontSize: 18, color: colorScheme.error),
-                    ),
-                    onTap: onLogout,
-                  ),
-                ],
-              ),
+                ),
+                _buildFooter(context, colorScheme),
+              ],
             ),
           ),
         );
       },
+    );
+  }
+
+  Widget _buildHeader(ColorScheme colorScheme) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          username,
+          style: TextStyle(
+            fontWeight: FontWeight.bold,
+            fontSize: 22,
+            letterSpacing: 0.4,
+            height: 1.2,
+            color: colorScheme.onSurface,
+          ),
+        ),
+        if (email.isNotEmpty) ...[
+          const SizedBox(height: 6),
+          _buildAccountSubtitle(colorScheme),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildAccountSubtitle(ColorScheme colorScheme) {
+    if (_isClassAccount) {
+      return Text(
+        'Class account',
+        style: TextStyle(
+          color: colorScheme.onSurfaceVariant,
+          fontSize: 13,
+          fontWeight: FontWeight.w500,
+          height: 1.2,
+        ),
+      );
+    }
+
+    return Text(
+      email,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(
+        color: colorScheme.onSurfaceVariant,
+        fontSize: 12,
+        height: 1.25,
+        fontFamily: 'monospace',
+        letterSpacing: -0.1,
+      ),
+    );
+  }
+
+  Widget _buildAppearanceRow(
+    ColorScheme colorScheme,
+    ThemeNotifier themeNotifier,
+  ) {
+    return Row(
+      children: [
+        Container(
+          padding: const EdgeInsets.all(8),
+          decoration: BoxDecoration(
+            color: colorScheme.primaryContainer.withValues(alpha: 0.3),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Icon(
+            themeNotifier.isDarkMode ? Icons.dark_mode : Icons.light_mode,
+            color: colorScheme.primary,
+            size: 20,
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Text(
+            'Appearance',
+            style: TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w600,
+              color: colorScheme.onSurface,
+            ),
+          ),
+        ),
+        Switch.adaptive(
+          value: themeNotifier.isDarkMode,
+          onChanged: (value) => themeNotifier.updateTheme(value),
+          activeColor: colorScheme.primary,
+          activeTrackColor: colorScheme.primaryContainer,
+          inactiveThumbColor: colorScheme.outline,
+          inactiveTrackColor: colorScheme.surfaceContainerHigh,
+          materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        ),
+      ],
+    );
+  }
+
+  Widget _buildThemeSection(
+    BuildContext context,
+    ColorScheme colorScheme,
+    ThemeNotifier themeNotifier,
+  ) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'App Theme',
+          style: TextStyle(
+            fontSize: 15,
+            fontWeight: FontWeight.w600,
+            color: colorScheme.onSurface,
+          ),
+        ),
+        const SizedBox(height: 10),
+        _buildThemeGrid(context, colorScheme, themeNotifier),
+      ],
+    );
+  }
+
+  Widget _buildFooter(BuildContext context, ColorScheme colorScheme) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Divider(height: 1, color: colorScheme.outlineVariant),
+          const SizedBox(height: 8),
+          FutureBuilder<PackageInfo>(
+            future: PackageInfo.fromPlatform(),
+            builder: (context, snapshot) {
+              if (!snapshot.hasData) {
+                return const SizedBox(height: 16);
+              }
+              return Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: Text(
+                  'v${snapshot.data!.version} (${snapshot.data!.buildNumber})',
+                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              );
+            },
+          ),
+          ListTile(
+            dense: true,
+            contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+            minLeadingWidth: 24,
+            leading: FaIcon(
+              FontAwesomeIcons.rightFromBracket,
+              color: colorScheme.error,
+              size: 18,
+            ),
+            title: Text(
+              'Logout',
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w600,
+                color: colorScheme.error,
+              ),
+            ),
+            onTap: onLogout,
+          ),
+        ],
+      ),
     );
   }
 
@@ -310,50 +318,32 @@ class SettingsDrawer extends StatelessWidget {
     ColorScheme colorScheme,
     ThemeNotifier themeNotifier,
   ) {
-    const int columns = 2;
-    final rows = <Widget>[];
-    for (var i = 0; i < _themeOptions.length; i += columns) {
-      final rowChildren = <Widget>[];
-      for (var j = 0; j < columns; j++) {
-        final index = i + j;
-        if (index < _themeOptions.length) {
-          final opt = _themeOptions[index];
-          rowChildren.add(
-            Expanded(
-              child: Padding(
-                padding: EdgeInsets.only(
-                  right: j == 0 ? 6 : 0,
-                  left: j == 1 ? 6 : 0,
-                ),
-                child: _buildThemeOption(
-                  context,
-                  colorScheme,
-                  themeNotifier,
-                  opt.type,
-                  opt.name,
-                  opt.colors,
-                ),
-              ),
-            ),
-          );
-        } else {
-          rowChildren.add(const Expanded(child: SizedBox.shrink()));
-        }
-      }
-      rows.add(
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: rowChildren,
-        ),
-      );
-      if (i + columns < _themeOptions.length) {
-        rows.add(const SizedBox(height: 12));
-      }
-    }
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: rows,
+    const double gap = 10;
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final cardWidth = (constraints.maxWidth - gap) / 2;
+
+        return Wrap(
+          spacing: gap,
+          runSpacing: gap,
+          alignment: WrapAlignment.center,
+          children:
+              _themeOptions.map((opt) {
+                return SizedBox(
+                  width: cardWidth,
+                  child: _buildThemeOption(
+                    context,
+                    colorScheme,
+                    themeNotifier,
+                    opt.type,
+                    opt.name,
+                    opt.colors,
+                  ),
+                );
+              }).toList(),
+        );
+      },
     );
   }
 
@@ -367,97 +357,98 @@ class SettingsDrawer extends StatelessWidget {
   ) {
     final isSelected = themeNotifier.themeType == themeType;
 
-    return GestureDetector(
-      onTap: () {
-        themeNotifier.updateThemeType(themeType);
-      },
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
-        decoration: BoxDecoration(
-          color:
-              isSelected
-                  ? colorScheme.primaryContainer.withValues(alpha: 0.5)
-                  : colorScheme.surfaceContainerHigh,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: () => themeNotifier.updateThemeType(themeType),
+        borderRadius: BorderRadius.circular(12),
+        child: Ink(
+          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
+          decoration: BoxDecoration(
             color:
-                isSelected ? colorScheme.primary : colorScheme.outlineVariant,
-            width: isSelected ? 3 : 1,
+                isSelected
+                    ? colorScheme.primaryContainer.withValues(alpha: 0.5)
+                    : colorScheme.surfaceContainerHigh,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color:
+                  isSelected
+                      ? colorScheme.primary
+                      : colorScheme.outlineVariant,
+              width: isSelected ? 2.5 : 1,
+            ),
+            boxShadow:
+                isSelected
+                    ? [
+                      BoxShadow(
+                        color: colorScheme.primary.withValues(alpha: 0.2),
+                        blurRadius: 5,
+                        offset: const Offset(0, 1),
+                      ),
+                    ]
+                    : null,
           ),
-          boxShadow:
-              isSelected
-                  ? [
-                    BoxShadow(
-                      color: colorScheme.primary.withValues(alpha: 0.25),
-                      blurRadius: 6,
-                      offset: const Offset(0, 2),
-                    ),
-                  ]
-                  : null,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            // Color preview swatches (2x2 grid)
-            Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    _buildSwatch(
-                      colorScheme,
-                      previewColors.length > 0
-                          ? previewColors[0]
-                          : colorScheme.primary,
-                    ),
-                    _buildSwatch(
-                      colorScheme,
-                      previewColors.length > 1
-                          ? previewColors[1]
-                          : colorScheme.secondary,
-                    ),
-                  ],
-                ),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    _buildSwatch(
-                      colorScheme,
-                      previewColors.length > 2
-                          ? previewColors[2]
-                          : colorScheme.primary,
-                    ),
-                    _buildSwatch(
-                      colorScheme,
-                      previewColors.length > 3
-                          ? previewColors[3]
-                          : colorScheme.secondary,
-                    ),
-                  ],
-                ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            // Theme name
-            Text(
-              themeName,
-              style: TextStyle(
-                fontSize: 11,
-                fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
-                color:
-                    isSelected
-                        ? colorScheme.primary
-                        : colorScheme.onSurfaceVariant,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _buildSwatch(
+                        colorScheme,
+                        previewColors.isNotEmpty
+                            ? previewColors[0]
+                            : colorScheme.primary,
+                      ),
+                      _buildSwatch(
+                        colorScheme,
+                        previewColors.length > 1
+                            ? previewColors[1]
+                            : colorScheme.secondary,
+                      ),
+                    ],
+                  ),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _buildSwatch(
+                        colorScheme,
+                        previewColors.length > 2
+                            ? previewColors[2]
+                            : colorScheme.primary,
+                      ),
+                      _buildSwatch(
+                        colorScheme,
+                        previewColors.length > 3
+                            ? previewColors[3]
+                            : colorScheme.secondary,
+                      ),
+                    ],
+                  ),
+                ],
               ),
-              textAlign: TextAlign.center,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ],
+              const SizedBox(height: 6),
+              Text(
+                themeName,
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+                  color:
+                      isSelected
+                          ? colorScheme.primary
+                          : colorScheme.onSurfaceVariant,
+                ),
+                textAlign: TextAlign.center,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ],
+          ),
         ),
       ),
     );

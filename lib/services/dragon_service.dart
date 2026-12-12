@@ -162,17 +162,43 @@ class DragonService {
     String dragonId,
   ) {
     try {
-      final stages = asset['stages'] as Map<String, dynamic>?;
-      if (stages == null) {
+      final stagesRaw = asset['stages'];
+      if (stagesRaw is! Map) {
         return null;
       }
+      final stages = Map<String, dynamic>.from(stagesRaw);
 
       final images = <String, String>{
         'egg': stages['egg']?.toString() ?? '',
-        'stage1': stages['baby']?.toString() ?? '',
-        'stage2': stages['teen']?.toString() ?? '',
-        'final': stages['adult']?.toString() ?? '',
+        'stage1':
+            stages['baby']?.toString() ?? stages['stage1']?.toString() ?? '',
+        'stage2':
+            stages['teen']?.toString() ?? stages['stage2']?.toString() ?? '',
+        'final':
+            stages['adult']?.toString() ?? stages['final']?.toString() ?? '',
       };
+
+      // Optional animated GIFs uploaded from the dashboard (same stage keys)
+      final gifs = <String, String>{};
+      final gifsRaw = asset['gifs'];
+      if (gifsRaw is Map) {
+        final gifStages = Map<String, dynamic>.from(gifsRaw);
+        final gifAliases = <String, List<String>>{
+          'egg': ['egg'],
+          'stage1': ['baby', 'stage1'],
+          'stage2': ['teen', 'stage2'],
+          'final': ['adult', 'final'],
+        };
+        gifAliases.forEach((phase, keys) {
+          for (final key in keys) {
+            final url = gifStages[key]?.toString().trim() ?? '';
+            if (url.startsWith('http')) {
+              gifs[phase] = url;
+              break;
+            }
+          }
+        });
+      }
 
       final moduleId = asset['moduleId']?.toString() ?? '';
 
@@ -190,6 +216,7 @@ class DragonService {
         speciesName: asset['name']?.toString() ?? 'Unknown Species',
         moduleId: moduleId,
         phaseImages: images,
+        phaseGifs: gifs,
         phaseOrder: phaseOrder,
         preferredEnvironment:
             asset['default_habitat']?.toString() ??
@@ -376,7 +403,26 @@ class DragonService {
       phase = getHighestUnlockedPhase(unlockedPhases);
     }
 
-    return dragon.phaseImages[phase] ?? dragon.phaseImages['egg'] ?? '';
+    // Missing or blank stage images (stored as '') fall back to the egg image.
+    final stageImage = dragon.phaseImages[phase];
+    if (stageImage != null && stageImage.isNotEmpty) return stageImage;
+    return dragon.phaseImages['egg'] ?? '';
+  }
+
+  /// Get animated GIF URL for dragon at specific or highest unlocked phase.
+  /// Returns an empty string when that phase has no GIF, so callers fall back
+  /// to the static image for the same phase.
+  String getDragonGifUrl(
+    Dragon dragon,
+    List<String> unlockedPhases, {
+    String? forPhase,
+  }) {
+    final phase =
+        forPhase != null
+            ? normalizePhase(forPhase)
+            : getHighestUnlockedPhase(unlockedPhases);
+
+    return dragon.phaseGifs[phase] ?? '';
   }
 
   // === Repository Delegates ===

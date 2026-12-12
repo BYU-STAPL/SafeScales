@@ -13,10 +13,13 @@ import 'package:safe_scales/models/question.dart';
 import '../../../providers/course_provider.dart';
 import '../../../services/activity_event_service.dart';
 import '../../../themes/app_theme.dart';
+import '../lesson/lesson_screen.dart';
+import '../../widgets/leave_activity_dialog.dart';
 import '../../widgets/progress_bar.dart';
 import '../../widgets/question_widget.dart';
 import '../../widgets/tts_progress_bar.dart';
 import '../../widgets/voice_button.dart';
+import '../../../services/question_speech.dart';
 import '../../../services/tts_service.dart';
 
 class PreQuizScreen extends StatefulWidget {
@@ -30,7 +33,7 @@ class PreQuizScreen extends StatefulWidget {
   });
 
   @override
-  _PreQuizScreenState createState() => _PreQuizScreenState();
+  State<PreQuizScreen> createState() => _PreQuizScreenState();
 }
 
 class _PreQuizScreenState extends State<PreQuizScreen>
@@ -84,21 +87,7 @@ class _PreQuizScreenState extends State<PreQuizScreen>
   }
 
   String _buildQuestionTextForTTS(int questionIndex) {
-    final question = widget.questionSet.questions[questionIndex];
-    final buffer = StringBuffer();
-
-    buffer.write('Question: ${question.questionText}');
-    if (question.text != null && question.text!.isNotEmpty) {
-      buffer.write('. ${question.text}');
-    }
-    buffer.write('. Options: ');
-
-    for (int i = 0; i < question.options.length; i++) {
-      final letter = String.fromCharCode(65 + i); // A, B, C, D...
-      buffer.write('$letter) ${question.options[i]}. ');
-    }
-
-    return buffer.toString();
+    return buildQuestionSpeechText(widget.questionSet.questions[questionIndex]);
   }
 
   void _startPreQuiz() {
@@ -172,6 +161,7 @@ class _PreQuizScreenState extends State<PreQuizScreen>
 
     // Save quiz progress
     try {
+      if (!mounted) return;
       await Provider.of<CourseProvider>(
         context,
         listen: false,
@@ -185,14 +175,15 @@ class _PreQuizScreenState extends State<PreQuizScreen>
         endTime: _quizEndTime,
       );
     } catch (e) {
-      print('❌ Error saving pre-quiz progress: $e');
+      debugPrint('Error saving pre-quiz progress: $e');
       // Continue to show results even if saving fails
     }
 
     if (!mounted) return;
 
-    // Results pops itself with true. Leave this quiz only then,
-    // so a dismissed results screen does not also pop the lesson.
+    // Results pops itself with true when "Go to lesson" is pressed.
+    // Replace this quiz with the lesson — pre-quiz is often pushed from Home
+    // before LessonScreen exists, so a plain pop never opens the lesson.
     final returned = await Navigator.push<bool>(
       context,
       MaterialPageRoute(
@@ -210,22 +201,27 @@ class _PreQuizScreenState extends State<PreQuizScreen>
 
     if (!mounted || returned != true) return;
 
-    Navigator.pop(context, true);
+    // Make sure the lesson sees the recorded pre-quiz completion (unlocked
+    // state) even if the earlier save-time refresh failed or was stale.
+    final courseProvider = Provider.of<CourseProvider>(context, listen: false);
+    try {
+      await courseProvider.loadSingleLessonProgress(widget.moduleId);
+    } catch (e) {
+      debugPrint('Error refreshing lesson progress after pre-quiz: $e');
+    }
+    if (!mounted) return;
+
+    Navigator.pushReplacement(
+      context,
+      MaterialPageRoute(
+        builder: (context) => LessonScreen(moduleId: widget.moduleId),
+      ),
+    );
   }
 
   bool _isAnswerCorrect(int questionIndex) {
     final question = widget.questionSet.questions[questionIndex];
-    final userAnswer = userAnswers[questionIndex];
-
-    if (userAnswer.length != question.correctAnswerIndices.length) return false;
-
-    final sortedUser = List<int>.from(userAnswer)..sort();
-    final sortedCorrect = List<int>.from(question.correctAnswerIndices)..sort();
-
-    for (int i = 0; i < sortedUser.length; i++) {
-      if (sortedUser[i] != sortedCorrect[i]) return false;
-    }
-    return true;
+    return question.isCorrect(userAnswers[questionIndex]);
   }
 
   List<Map<String, dynamic>> _buildQuestionResults() {
@@ -403,6 +399,18 @@ class _PreQuizScreenState extends State<PreQuizScreen>
     );
   }
 
+  Future<void> _handleLeavePop(bool didPop) async {
+    if (didPop) return;
+
+    final shouldLeave = await showLeaveActivityDialog(
+      context,
+      title: 'Leave survey?',
+    );
+    if (shouldLeave && mounted) {
+      Navigator.pop(context, false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     ThemeData theme = Theme.of(context);
@@ -435,6 +443,7 @@ class _PreQuizScreenState extends State<PreQuizScreen>
               : null,
     );
 
+    final Widget body;
     if (!isStarted) {
       final totalQuestions = widget.questionSet.questions.length;
       final cardBorder = Border.all(
@@ -442,7 +451,7 @@ class _PreQuizScreenState extends State<PreQuizScreen>
       );
       final cardRadius = BorderRadius.circular(16);
 
-      return Scaffold(
+      body = Scaffold(
         backgroundColor: theme.colorScheme.surfaceContainerLowest,
         appBar: appBar,
         body: SafeArea(
@@ -582,104 +591,112 @@ class _PreQuizScreenState extends State<PreQuizScreen>
                 ),
                 child: Text(
                   'Start'.toUpperCase(),
-                  style: TextStyle(
-                    fontSize: theme.textTheme.bodyMedium?.fontSize,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 0.6,
-                    color: theme.colorScheme.onPrimary,
-                  ),
+                  style: AppTheme.buttonLabelTextStyle(theme.colorScheme)
+                      .copyWith(
+                        fontSize: theme.textTheme.bodyMedium?.fontSize,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.6,
+                      ),
                 ),
               ),
             ),
           ),
         ),
       );
-    }
+    } else {
+      final progress =
+          (currentQuestionIndex + 1) / widget.questionSet.questions.length;
 
-    final progress =
-        (currentQuestionIndex + 1) / widget.questionSet.questions.length;
-
-    return Scaffold(
-      appBar: appBar,
-      body: Column(
-        children: [
-          ProgressBar(
-            progress: progress,
-            currentSlideIndex: currentQuestionIndex,
-            slideLength: widget.questionSet.questions.length,
-            slideName: 'questions',
-          ),
-
-          Expanded(
-            child:
-                _showTableOfContents
-                    ? _buildTableOfContents()
-                    : Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 30,
-                        vertical: 10,
-                      ),
-                      child: Column(
-                        children: [
-                          // Voice button for read aloud (spacing matches image-at-top layout)
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 8),
-                            child: VoiceButton(
-                              text: _buildQuestionTextForTTS(
-                                currentQuestionIndex,
-                              ),
-                              pageIndex: currentQuestionIndex,
-                              size: 35,
-                              onStateChanged: () {
-                                setState(() {
-                                  // Trigger rebuild to update UI state
-                                });
-                              },
-                              margin: EdgeInsets.zero,
-                            ),
-                          ),
-                          // Question widget
-                          Expanded(
-                            child: QuestionWidget(
-                              key: ValueKey(
-                                widget
-                                    .questionSet
-                                    .questions[currentQuestionIndex]
-                                    .id,
-                              ),
-                              question:
-                                  widget
-                                      .questionSet
-                                      .questions[currentQuestionIndex],
-                              selectedAnswers:
-                                  userAnswers[currentQuestionIndex],
-                              onAnswerChanged: (answers) {
-                                setState(() {
-                                  userAnswers[currentQuestionIndex] = answers;
-                                });
-                              },
-                              showCorrectAnswer:
-                                  widget.questionSet.showCorrectAnswers,
-                              showExplanation: false,
-                              isResponseLocked: false,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-          ),
-
-          if (!_showTableOfContents)
-            TtsProgressBar(
-              ttsService: _ttsService,
-              cleanText: TtsService.cleanTextForProgress(
-                _buildQuestionTextForTTS(currentQuestionIndex),
-              ),
+      body = Scaffold(
+        appBar: appBar,
+        body: Column(
+          children: [
+            ProgressBar(
+              progress: progress,
+              currentSlideIndex: currentQuestionIndex,
+              slideLength: widget.questionSet.questions.length,
+              slideName: 'questions',
             ),
 
-          if (!_showTableOfContents) _buildNavigationBar(),
-        ],
-      ),
+            Expanded(
+              child:
+                  _showTableOfContents
+                      ? _buildTableOfContents()
+                      : Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 30,
+                          vertical: 10,
+                        ),
+                        child: Column(
+                          children: [
+                            // Voice button for read aloud (spacing matches image-at-top layout)
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 8),
+                              child: VoiceButton(
+                                text: _buildQuestionTextForTTS(
+                                  currentQuestionIndex,
+                                ),
+                                pageIndex: currentQuestionIndex,
+                                size: 35,
+                                onStateChanged: () {
+                                  setState(() {
+                                    // Trigger rebuild to update UI state
+                                  });
+                                },
+                                margin: EdgeInsets.zero,
+                              ),
+                            ),
+                            // Question widget
+                            Expanded(
+                              child: QuestionWidget(
+                                key: ValueKey(
+                                  widget
+                                      .questionSet
+                                      .questions[currentQuestionIndex]
+                                      .id,
+                                ),
+                                question:
+                                    widget
+                                        .questionSet
+                                        .questions[currentQuestionIndex],
+                                selectedAnswers:
+                                    userAnswers[currentQuestionIndex],
+                                onAnswerChanged: (answers) {
+                                  setState(() {
+                                    userAnswers[currentQuestionIndex] = answers;
+                                  });
+                                },
+                                showCorrectAnswer:
+                                    widget.questionSet.showCorrectAnswers,
+                                showExplanation: false,
+                                isResponseLocked: false,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+            ),
+
+            if (!_showTableOfContents)
+              TtsProgressBar(
+                ttsService: _ttsService,
+                cleanText: TtsService.cleanTextForProgress(
+                  _buildQuestionTextForTTS(currentQuestionIndex),
+                ),
+              ),
+
+            if (!_showTableOfContents) _buildNavigationBar(),
+          ],
+        ),
+      );
+    }
+
+    return PopScope(
+      canPop: !isStarted || _isFinishing,
+      onPopInvokedWithResult: (bool didPop, dynamic result) {
+        _handleLeavePop(didPop);
+      },
+      child: body,
     );
   }
 }

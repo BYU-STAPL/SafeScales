@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:provider/provider.dart';
 import 'package:safe_scales/extensions/string_extensions.dart';
+import 'package:safe_scales/themes/app_theme.dart';
 
 import '../../providers/dragon_provider.dart';
 
@@ -102,9 +103,11 @@ class _DragonIdCardState extends State<DragonIdCard> {
                                 widget.dragonId,
                                 nameController.text,
                               );
-                              if (mounted) Navigator.pop(context);
+                              if (context.mounted) {
+                                Navigator.pop(context);
+                              }
                             } catch (e) {
-                              if (mounted) {
+                              if (context.mounted) {
                                 ScaffoldMessenger.of(context).showSnackBar(
                                   SnackBar(content: Text(e.toString())),
                                 );
@@ -273,10 +276,8 @@ class _DragonIdCardState extends State<DragonIdCard> {
                 onPressed: _isPlayUnlocked ? widget.onTapPlayButton : null,
                 child: Text(
                   'Design Habitat'.toUpperCase(),
-                  style: theme.textTheme.labelLarge?.copyWith(
-                    color: theme.colorScheme.onPrimary,
-                    fontWeight: FontWeight.w600,
-                  ),
+                  style: AppTheme.buttonLabelTextStyle(theme.colorScheme)
+                      .copyWith(fontWeight: FontWeight.w600),
                 ),
               ),
             ),

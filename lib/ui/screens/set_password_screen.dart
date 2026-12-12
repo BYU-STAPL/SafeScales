@@ -48,8 +48,9 @@ class _SetPasswordScreenState extends State<SetPasswordScreen> {
       final theme = Theme.of(context);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: const Text(
+          content: Text(
             'Password saved. You can use it to sign in from now on.',
+            style: TextStyle(color: theme.colorScheme.onSecondaryContainer),
           ),
           backgroundColor: theme.colorScheme.secondaryContainer,
         ),
@@ -212,9 +213,11 @@ class _SetPasswordScreenState extends State<SetPasswordScreen> {
                                     )
                                     : Text(
                                       'Save password and continue',
-                                      style: TextStyle(
+                                      style: AppTheme.buttonLabelTextStyle(
+                                        theme.colorScheme,
+                                      ).copyWith(
                                         fontSize: 16 * AppTheme.fontSizeScale,
-                                        color: theme.colorScheme.onPrimary,
+                                        fontWeight: FontWeight.w600,
                                       ),
                                     ),
                           ),

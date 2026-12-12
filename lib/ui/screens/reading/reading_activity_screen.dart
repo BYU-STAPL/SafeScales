@@ -15,9 +15,13 @@ import 'package:safe_scales/ui/widgets/tts_progress_bar.dart';
 import 'package:safe_scales/ui/widgets/voice_button.dart';
 
 import '../../../models/lesson.dart';
+import '../../../models/question.dart';
 import '../../../providers/course_provider.dart';
 import '../../../providers/theme_provider.dart';
+import '../../widgets/answer_feedback.dart';
+import '../../widgets/leave_activity_dialog.dart';
 import '../../widgets/progress_bar.dart';
+import '../../widgets/question_widget.dart';
 import '../../widgets/reading_font_adjustment_dialog.dart';
 import '../../widgets/styled_markdown.dart';
 
@@ -40,7 +44,7 @@ class _ReadingActivityScreenState extends State<ReadingActivityScreen>
   bool _isLoading = true;
   bool _showTableOfContents = false;
   Set<int> _bookmarkedPages = {};
-  final Map<int, int> _selectedCheckpointAnswers = {};
+  final Map<int, List<int>> _selectedCheckpointAnswers = {};
   final Map<int, bool> _checkpointResults = {};
   // bool _isForward = true;
   // bool _isFirstLoad = true;
@@ -160,7 +164,7 @@ class _ReadingActivityScreenState extends State<ReadingActivityScreen>
         debugPrint('Failed to start reading activity tracking: $e');
       }
     } catch (e) {
-      print('❌Error loading slides: $e');
+      debugPrint('Error loading slides: $e');
       setState(() {
         _isLoading = false;
       });
@@ -179,7 +183,7 @@ class _ReadingActivityScreenState extends State<ReadingActivityScreen>
         bookmarks: _bookmarkedPages,
       );
     } catch (e) {
-      print('❌Error saving bookmarks: $e');
+      debugPrint('Error saving bookmarks: $e');
     }
   }
 
@@ -209,7 +213,12 @@ class _ReadingActivityScreenState extends State<ReadingActivityScreen>
           });
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text('Error saving progress. Please try again.'),
+              content: Text(
+                'Error saving progress. Please try again.',
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.onErrorContainer,
+                ),
+              ),
               backgroundColor: Theme.of(context).colorScheme.errorContainer,
             ),
           );
@@ -242,14 +251,19 @@ class _ReadingActivityScreenState extends State<ReadingActivityScreen>
         }
       }
     } catch (e) {
-      print('❌Error marking reading as completed: $e');
+      debugPrint('Error marking reading as completed: $e');
       if (mounted) {
         setState(() {
           _isCompleting = false;
         });
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Error saving progress: $e'),
+            content: Text(
+              'Error saving progress: $e',
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onErrorContainer,
+              ),
+            ),
             backgroundColor: Theme.of(context).colorScheme.errorContainer,
           ),
         );
@@ -288,13 +302,43 @@ class _ReadingActivityScreenState extends State<ReadingActivityScreen>
   }
 
   void _checkCheckpointAnswer(int index) {
-    final selectedAnswer = _selectedCheckpointAnswers[index];
+    final selectedAnswers = _selectedCheckpointAnswers[index] ?? const <int>[];
     final question = _readingSlides[index].checkpointQuestion;
-    if (selectedAnswer == null || question == null) return;
+    if (selectedAnswers.isEmpty || question == null) return;
 
+    final isCorrect = question.isCorrect(selectedAnswers);
     setState(() {
-      _checkpointResults[index] = question.isCorrect([selectedAnswer]);
+      _checkpointResults[index] = isCorrect;
     });
+    _showCheckpointAnswerFeedback(isCorrect: isCorrect, question: question);
+  }
+
+  void _showCheckpointAnswerFeedback({
+    required bool isCorrect,
+    required Question question,
+  }) {
+    final theme = Theme.of(context);
+    final bgColor =
+        isCorrect
+            ? theme.colorScheme.secondaryContainer
+            : theme.colorScheme.errorContainer;
+    // Match review sets: reveal explanation (or correct-answer fallback) only
+    // after a correct lock so retries stay unspoiled.
+    final explanation =
+        isCorrect
+            ? question.explanationForDisplay()
+            : question.explanation.trim();
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: ReviewAnswerFeedback(
+          isCorrect: isCorrect,
+          explanation: explanation,
+        ),
+        duration: const Duration(milliseconds: 3500),
+        backgroundColor: bgColor,
+      ),
+    );
   }
 
   void _previousSlide() {
@@ -312,6 +356,13 @@ class _ReadingActivityScreenState extends State<ReadingActivityScreen>
     if (index > _currentSlideIndex && !_canMoveForwardTo(index)) {
       _pageController.jumpToPage(_currentSlideIndex);
       return;
+    }
+
+    if (index != _currentSlideIndex) {
+      // Match review sets: stop read-aloud and clear stale checkpoint
+      // feedback when moving to another page.
+      _ttsService.stop();
+      ScaffoldMessenger.of(context).hideCurrentSnackBar();
     }
 
     if (index != _currentSlideIndex && _readingStartedAt != null) {
@@ -436,9 +487,9 @@ class _ReadingActivityScreenState extends State<ReadingActivityScreen>
     final currentSlide = _readingSlides[_currentSlideIndex];
     final isUnansweredCheckpoint =
         currentSlide.isCheckpoint && !_isCheckpointComplete(_currentSlideIndex);
-    final hasSelectedAnswer = _selectedCheckpointAnswers.containsKey(
-      _currentSlideIndex,
-    );
+    final hasSelectedAnswer =
+        (_selectedCheckpointAnswers[_currentSlideIndex] ?? const <int>[])
+            .isNotEmpty;
     final nextLabel =
         isUnansweredCheckpoint
             ? 'Check'
@@ -467,11 +518,13 @@ class _ReadingActivityScreenState extends State<ReadingActivityScreen>
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           TextButton.icon(
+            style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
             onPressed: _currentSlideIndex > 0 ? _previousSlide : null,
             icon: const Icon(Icons.arrow_back_ios_rounded),
             label: Text('Previous'.toUpperCase()),
           ),
           TextButton.icon(
+            style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
             iconAlignment: IconAlignment.end,
             onPressed:
                 _isCompleting || (isUnansweredCheckpoint && !hasSelectedAnswer)
@@ -596,7 +649,7 @@ class _ReadingActivityScreenState extends State<ReadingActivityScreen>
     final slide = _readingSlides[index];
 
     if (slide.isCheckpoint) {
-      return _buildCheckpointContentFor(index, theme);
+      return _buildCheckpointContentFor(index);
     }
 
     final headline = slide.title;
@@ -632,151 +685,97 @@ class _ReadingActivityScreenState extends State<ReadingActivityScreen>
     );
   }
 
-  Widget _buildCheckpointContentFor(int index, ThemeData theme) {
+  /// Read-aloud text for a checkpoint; mirrors the review set question text.
+  String _checkpointSpokenText(Question question) {
+    final buffer = StringBuffer('Question: ${question.questionText}');
+    if (question.text != null && question.text!.isNotEmpty) {
+      buffer.write('. ${question.text}');
+    }
+    buffer.write('. Options: ');
+    for (var i = 0; i < question.options.length; i++) {
+      buffer.write('${optionLetter(i)}) ${question.options[i]}. ');
+    }
+    return buffer.toString();
+  }
+
+  int _checkpointNumberFor(int index) {
+    var number = 0;
+    for (var i = 0; i <= index && i < _readingSlides.length; i++) {
+      if (_readingSlides[i].isCheckpoint) number++;
+    }
+    return number;
+  }
+
+  bool get _hasUnsavedCheckpointProgress =>
+      !_isCompleted &&
+      (_checkpointResults.isNotEmpty ||
+          _selectedCheckpointAnswers.values.any((a) => a.isNotEmpty));
+
+  Future<void> _handleLeavePop(bool didPop) async {
+    if (didPop) return;
+
+    if (_isCompleted) {
+      Navigator.pop(context, true);
+      return;
+    }
+    if (_hasUnsavedCheckpointProgress) {
+      final shouldLeave = await showLeaveActivityDialog(
+        context,
+        title: 'Leave reading?',
+      );
+      if (!shouldLeave || !mounted) return;
+    }
+    Navigator.pop(context, false);
+  }
+
+  Widget _buildCheckpointContentFor(int index) {
+    final theme = Theme.of(context);
     final slide = _readingSlides[index];
     final question = slide.checkpointQuestion!;
-    final selectedAnswer = _selectedCheckpointAnswers[index];
-    final result = _checkpointResults[index];
-    final spokenText = [
-      slide.title,
-      question.questionText,
-      ...question.options,
-    ].join('\n\n');
+    final selectedAnswers =
+        _selectedCheckpointAnswers[index] ?? const <int>[];
+    final isLocked = _isCheckpointComplete(index);
+    final spokenText = _checkpointSpokenText(question);
+    final checkpointNumber = _checkpointNumberFor(index);
+    final checkpointTotal = _readingSlides.where((s) => s.isCheckpoint).length;
 
     return Column(
       children: [
         _buildPageControls(index: index, spokenText: spokenText, theme: theme),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 30),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: Text(
+              'Checkpoint $checkpointNumber of $checkpointTotal',
+              style: theme.textTheme.labelSmall,
+            ),
+          ),
+        ),
         Expanded(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 30, vertical: 8),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  slide.title.isEmpty ? 'Checkpoint Question' : slide.title,
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(height: 18),
-                Text(question.questionText, style: theme.textTheme.bodyLarge),
-                const SizedBox(height: 20),
-                Text(
-                  'Choose one option:',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                for (
-                  var optionIndex = 0;
-                  optionIndex < question.options.length;
-                  optionIndex++
-                )
-                  _buildCheckpointOption(
-                    checkpointIndex: index,
-                    optionIndex: optionIndex,
-                    option: question.options[optionIndex],
-                    isSelected: selectedAnswer == optionIndex,
-                    isLocked: result == true,
-                    theme: theme,
-                  ),
-                if (result != null) ...[
-                  const SizedBox(height: 16),
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color:
-                          result
-                              ? theme.colorScheme.primaryContainer
-                              : theme.colorScheme.errorContainer,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color:
-                            result
-                                ? theme.colorScheme.primary
-                                : theme.colorScheme.error,
-                      ),
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(
-                          result ? Icons.check_circle : Icons.info_outline,
-                          color:
-                              result
-                                  ? theme.colorScheme.primary
-                                  : theme.colorScheme.error,
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            result
-                                ? 'Correct! Keep it up!'
-                                : 'Not quite, try again.',
-                            style: theme.textTheme.bodyMedium,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 24),
-              ],
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 30, vertical: 10),
+            child: QuestionWidget(
+              key: ValueKey('checkpoint-$index-${question.id}'),
+              question: question,
+              selectedAnswers: selectedAnswers,
+              onAnswerChanged: (answers) {
+                setState(() {
+                  _selectedCheckpointAnswers[index] = answers;
+                  // Allow retries after an incorrect check, matching review sets.
+                  if (!_isCheckpointComplete(index)) {
+                    _checkpointResults.remove(index);
+                  }
+                });
+              },
+              // Match review-set reveal behavior once the response is locked.
+              showCorrectAnswer: true,
+              showExplanation: true,
+              isResponseLocked: isLocked,
             ),
           ),
         ),
       ],
-    );
-  }
-
-  Widget _buildCheckpointOption({
-    required int checkpointIndex,
-    required int optionIndex,
-    required String option,
-    required bool isSelected,
-    required bool isLocked,
-    required ThemeData theme,
-  }) {
-    return Semantics(
-      button: true,
-      inMutuallyExclusiveGroup: true,
-      selected: isSelected,
-      label: option,
-      child: Material(
-        color:
-            isSelected
-                ? theme.colorScheme.primaryContainer
-                : theme.colorScheme.surface,
-        borderRadius: BorderRadius.circular(8),
-        child: InkWell(
-          onTap:
-              isLocked
-                  ? null
-                  : () {
-                    setState(() {
-                      _selectedCheckpointAnswers[checkpointIndex] = optionIndex;
-                      _checkpointResults.remove(checkpointIndex);
-                    });
-                  },
-          borderRadius: BorderRadius.circular(8),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-            child: Row(
-              children: [
-                Icon(
-                  isSelected
-                      ? Icons.radio_button_checked
-                      : Icons.radio_button_unchecked,
-                  color: theme.colorScheme.primary,
-                  size: 20,
-                ),
-                const SizedBox(width: 10),
-                Expanded(child: Text(option)),
-              ],
-            ),
-          ),
-        ),
-      ),
     );
   }
 
@@ -787,11 +786,18 @@ class _ReadingActivityScreenState extends State<ReadingActivityScreen>
   }) {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
+      // Wrap keeps the controls inside the screen on narrow widths or large
+      // text scales instead of overflowing a Row.
+      child: Wrap(
+        alignment: WrapAlignment.center,
+        crossAxisAlignment: WrapCrossAlignment.center,
         children: [
           IconButton(
             iconSize: 25,
+            tooltip:
+                _bookmarkedPages.contains(index)
+                    ? 'Remove bookmark'
+                    : 'Bookmark page',
             icon: FaIcon(
               _bookmarkedPages.contains(index)
                   ? FontAwesomeIcons.solidBookmark
@@ -808,7 +814,7 @@ class _ReadingActivityScreenState extends State<ReadingActivityScreen>
             pageIndex: index,
             onStateChanged: () => setState(() {}),
             margin: EdgeInsets.zero,
-            size: 40,
+            size: 48,
           ),
         ],
       ),
@@ -827,16 +833,10 @@ class _ReadingActivityScreenState extends State<ReadingActivityScreen>
 
     return PopScope(
       canPop: false, // Prevent default back button behavior
-      onPopInvokedWithResult: (bool didPop, dynamic result) async {
-        if (didPop) return;
-
-        // If reading is completed, return true to indicate completion
-        if (_isCompleted) {
-          Navigator.pop(context, true);
-        } else {
-          // If reading is not completed, just go back normally
-          Navigator.pop(context, false);
-        }
+      onPopInvokedWithResult: (bool didPop, dynamic result) {
+        // Completed: return true. Otherwise confirm only when checkpoint
+        // answers would be lost, matching review sets.
+        _handleLeavePop(didPop);
       },
       child: Scaffold(
         appBar: AppBar(
@@ -929,11 +929,9 @@ class _ReadingActivityScreenState extends State<ReadingActivityScreen>
                         ttsService: _ttsService,
                         cleanText: TtsService.cleanTextForProgress(
                           currentSlide.isCheckpoint
-                              ? [
-                                currentSlide.title,
-                                currentSlide.checkpointQuestion!.questionText,
-                                ...currentSlide.checkpointQuestion!.options,
-                              ].join('\n\n')
+                              ? _checkpointSpokenText(
+                                currentSlide.checkpointQuestion!,
+                              )
                               : '${currentSlide.title}\n\n${currentSlide.content.isNotEmpty ? currentSlide.content : 'No content available'}',
                         ),
                         pageIndex: _currentSlideIndex,

@@ -105,6 +105,15 @@ class DragonProvider extends ChangeNotifier {
     return _dragonService.getDragonImageUrl(dragon, phases, forPhase: forPhase);
   }
 
+  /// Get animated GIF URL for specific or current phase (empty if none)
+  String getDragonGifUrl(String dragonId, {String? forPhase}) {
+    final dragon = _dragons[dragonId];
+    if (dragon == null) return '';
+
+    final phases = _unlockedDragonPhases[dragonId] ?? [];
+    return _dragonService.getDragonGifUrl(dragon, phases, forPhase: forPhase);
+  }
+
   // === Public Methods ===
 
   /// Initialize the provider
@@ -235,6 +244,7 @@ class DragonProvider extends ChangeNotifier {
           name: newName,
           phaseImages: _dragons[dragonId]!.phaseImages,
           phaseOrder: _dragons[dragonId]!.phaseOrder,
+          phaseGifs: _dragons[dragonId]!.phaseGifs,
         );
         _dragons[dragonId] = updatedDragon;
         notifyListeners();
