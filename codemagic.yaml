@@ -12,7 +12,7 @@ workflows:
         distribution_type: app_store
         bundle_identifier: com.safescales.byu
       flutter: 3.41.9
-      xcode: latest
+      xcode: 26.6
       cocoapods: default
     scripts:
       - name: Create .env asset
